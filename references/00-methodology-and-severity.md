@@ -39,6 +39,9 @@ ownership rules that settle a topic more than one file could claim.
 
 ## Operating principles
 
+Apply the review boundary in "Principle" in `agent-operator-security.md`.
+The scope statement determines which tools and evidence the reviewer may use.
+
 1. **Investigate, don't pattern-match.** A keyword (`raw`, `mark_safe`,
    `pickle`) is a lead, not a finding. Trace the attacker-controlled data to
    the sink. Then confirm that the deployed configuration keeps the path
@@ -153,7 +156,7 @@ Each finding uses this shape:
 ```
 ### [SEVERITY] Short title
 - Location: path/to/file.py:LINE (and any related lines)
-- Category: <e.g. Broken Object Level Authorization>  |  CWE-XXX  |  OWASP A0X:2025 (and APIX:2023 if relevant)  |  ASVS Vx(.y) — optional, see below
+- Category: <risk category> | <specific CWE or reason uncertain> | OWASP A0X:2025 (and APIX:2023 if relevant) | optional ASVS citation
 - Confidence: High | Medium
 - Problem: one or two sentences on exactly what is wrong.
 - Evidence: the shortest source-to-sink path this was confirmed on, and the
@@ -161,6 +164,10 @@ Each finding uses this shape:
 - Impact: the concrete attack or exposure this enables.
 - Fix: the specific change, with a minimal code snippet.
 ```
+
+**CWE mapping.** Match the verified root cause to the MITRE definition and mapping notes.
+Prefer a specific base or variant weakness when the evidence supports it.
+Identify vendor mappings separately. If the evidence cannot support a precise identifier, record the uncertainty in the category field.
 
 `Evidence` is the product of the verification gate. It is not a restatement of
 `Problem`. The path names the parameter, the call that carries the parameter,
@@ -172,22 +179,13 @@ gate before you write this line.
 
 ## Mapping to ASVS 5.0
 
-OWASP released ASVS 5.0.0 on 30 May 2025, and it is still the current version
-as of 10 August 2026. It holds approximately 350 requirements in 17 chapters
-at three cumulative levels. L1 is approximately a fifth of the standard. L2 is
-approximately seventy per cent of it, and L2 includes all of L1. L3 is the
-remainder.
-
-ASVS answers a different question from the Top 10 spine of this skill. The Top
-10 ranks the most frequent defects. ASVS lists what must be demonstrably true
-before a person approves the application. A reviewer discovers a finding
-against the first standard, and defends it against the second.
+OWASP lists ASVS 5.0.0, published on 30 May 2025, as stable on 28 Nov 2026.
+Its requirements define what a verifier must establish.
+The OWASP Top 10 groups security risks for awareness. Score each finding from the application evidence and the severity rubric.
 
 Carry an ASVS identifier only where the project is genuinely held to the
 standard. That means a regulated environment, a customer security review, or a
-contracted verification level. Everywhere else the identifier is a third token
-that the reader has no use for. CWE and the OWASP mapping are not optional.
-The ASVS identifier is optional.
+contracted verification level. Always record the OWASP category and the outcome of the CWE assessment.
 
 An LLM Top 10 2026 or Agentic Top 10 entry token is admissible in the same
 optional position, and on the same held-to-it terms.
@@ -197,12 +195,10 @@ engagement uses testing-guide language. `01-audit-workflow.md`, "Mapping to
 the OWASP Testing Guide" owns that mapping. That file also owns the
 version-tag discipline that every test identifier must carry.
 
-**Cite the chapter, and a section only where one sub-chapter is the whole
-subject** — `V8` for an authorization finding, `V15.4` for a concurrency one.
-Do not cite requirement numbers. ASVS 5.0 renumbered against 4.0.3. The third
-component is the part that moves between releases. It is also the most
-expensive part to keep true across every reference file. A chapter token stays
-correct for as long as the chapter exists.
+For ordinary ASVS reporting, cite the pinned edition and the relevant chapter or subchapter.
+For requirement-level traceability, check applicability against the official text for that release.
+Use the form `v<version>-<requirement_identifier>` and record the evidence for that specific requirement.
+A chapter mapping alone cannot establish conformance.
 
 | ASVS 5.0 chapter | Where this skill covers it |
 |---|---|
@@ -543,9 +539,8 @@ lives beside its control, and this file does not copy it back.
       and on the cost of the collision. It was not filed as Medium only
       because it is a race. A finding about surviving personal data was rated
       on the commitment made about that data, not on attacker value alone.
-- [ ] Findings carry CWE and the OWASP mapping. An ASVS chapter appears only
-      where the project is actually held to the standard. It is a chapter or a
-      section, not a requirement number.
+- [ ] Findings record the OWASP category and an evidence-based CWE assessment.
+      ASVS citations identify the release and the applicable chapter or requirement when the engagement calls for them.
 - [ ] The report states what was not reviewed.
 - [ ] At write-time the secure default was applied first, and anything the
       request forced is named with its residual risk instead of left silent.

@@ -79,6 +79,9 @@ the same inventory questions forward over code that does not exist yet.
 `00-methodology-and-severity.md`, "Choosing the mode" defines both modes. The
 forward form is at the end of this file.
 
+Apply the evidence and tool limits in "Principle" in `agent-operator-security.md`.
+Record unavailable operational evidence in the coverage ledger.
+
 Scope is the set of directories, apps, and services in front of you. State the
 scope before the sweep. Do not infer it from the sweep afterwards. Where a
 service that the application depends on sits outside the scope, that is a
@@ -680,12 +683,8 @@ on the assumption that the previous step had already checked.
 
 ## Mapping to the OWASP Testing Guide
 
-The Web Security Testing Guide answers a third question, and the three
-standards do not substitute for one another. The Top 10 ranks the most
-frequent defects, and it is the spine of the topic references. ASVS lists what
-must be demonstrably true before a person approves the application.
-`00-methodology-and-severity.md` maps ASVS at chapter level, because that is
-an output-side question.
+The OWASP Top 10 groups risks for awareness. ASVS gives verification requirements.
+See "Mapping to ASVS 5.0" in `00-methodology-and-severity.md` for evidence and citation rules.
 
 The WSTG says **how to go and look**. That is the input-side question that
 this file owns, and it is the reason the mapping is here. The guide is the
@@ -700,11 +699,8 @@ the `WSTG-v42-INFO-02` form, and not a bare `WSTG-INFO-02`. A reader takes a
 bare identifier to name the current content, which is not the content it named
 on the day of writing.
 
-The ASVS mapping avoids the same defect when it cites chapters instead of
-requirement numbers, and the answer here is the same. A section name stays
-correct for as long as the section exists. The current stable release is v4.2,
-and v5.0 is in development as of 10 August 2026. The release of v5.0 renumbers
-identifiers, and that event requires a new version of this table.
+OWASP lists WSTG 4.2 as the stable edition on 28 Nov 2026. Version 5.0 is in development.
+Use the versioned guide for source review. Record checks that require a running service as outside this review.
 
 Chapter 4, "Web Application Security Testing", is the only chapter that
 carries material a source reviewer can act on. These are its twelve sections:
@@ -771,9 +767,8 @@ identifier is a third token that the reader has no use for.
 `00-methodology-and-severity.md`, "Mapping to ASVS 5.0" already describes the
 optional position it would hold.
 
-CWE and the OWASP mapping are not optional. Where a finding carries a WSTG
-identifier, name the section rather than a test. Where a test identifier is
-unavoidable, write it with the version tag, for the reason above.
+Record the OWASP category and the CWE assessment, including any mapping uncertainty.
+Use the WSTG section for a source review. Include the version if the engagement requires a test identifier.
 
 ## Holding the fix: the security regression harness
 
