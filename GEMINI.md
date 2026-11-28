@@ -21,6 +21,7 @@ boundaries, source-to-sink pairing, the six-item verification gate, and the
 coverage ledger. The topic files answer the questions the sweep generates,
 rather than the ones the codebase made obvious. The codebase stays read-only,
 and the report ends with what was not reviewed.
+Apply the tool and evidence limits in `references/agent-operator-security.md`.
 
 At write-time, apply the secure defaults from the reference the router names.
 Where a default conflicts with the request, apply the default and say so in

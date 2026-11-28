@@ -72,14 +72,14 @@ file is authoritative.
 |---|---|
 | **A01** Object- and function-level authorization, IDOR/BOLA, generic relations and the client-chosen content type, URL resolution (missing anchors, shadowed routes, `reverse()` against `resolve()`), multi-tenancy and tenant freshness, caching and authorization with the 2026 cache CVEs, SSRF and egress control, path traversal on a read the request names, open redirect, locale redirects and language negotiation, admin exposure | `references/a01-broken-access-control.md` |
 | **A02** `DEBUG` and `ALLOWED_HOSTS`, the `SECURE_*`/`SESSION_*`/`CSRF_*` matrix, `__Host-` and `__Secure-` cookie prefixes and cookie tossing, the signed-cookie legacy salt fallback, CSRF trusted origins, wildcard allowlist entries, Fetch Metadata, CORS and origin regexes, compression and BREACH, CSP, mail authentication (SPF, DKIM, DMARC, MTA-STS, TLS-RPT, `MAILERS`), CAA and dangling DNS, `security.txt`, `check --deploy` and its blind spots, project guardrail checks, configuration drift, the expiring exception | `references/a02-security-misconfiguration.md` |
-| **A03** Supported Django lines, pins and hash verification, index resolution and dependency confusion, `pip-audit`, the SBOM from the lockfile, the scan gate read as configuration, build provenance and verification, SLSA claim levels, the artifact boundary, third-party vetting, the development-only package in the production requirements file, migration and data-integrity safety | `references/a03-software-supply-chain.md` |
+| **A03** Supported Django, Python and database versions, pins, PEP 740 distribution attestations, OCI platform coverage and hash verification, index resolution and dependency confusion, `pip-audit`, the SBOM from the lockfile, the scan gate read as configuration, build provenance and verification, SLSA claim levels, the artifact boundary, third-party vetting, the development-only package in the production requirements file, migration and data-integrity safety | `references/a03-software-supply-chain.md` |
 | **A04** Password-hashing families and parameters, the wrapped-hasher migration for dormant accounts, peppering, randomness and token generation, constant-time comparison, signing and per-purpose salts, data in transit and at rest, key lifecycle and envelope encryption against a KMS, cryptographic agility and the four-step algorithm migration, post-quantum posture | `references/a04-cryptographic-failures.md` |
 | **A05** The sink inventory the whole skill defers to, source-to-sink tracing, SQL and the ORM escape hatches, dictionary-expansion column aliases, GeoDjango raster and spatial lookups, OS command and argument injection, template injection and server-rendered output, Markdown renderers, LDAP filters and distinguished names, header and email injection, CSV and workbook formula injection, XML external entities | `references/a05-injection.md` |
-| **A06** Which flows need a rate limit or anti-automation, the inventory of money, credit, entitlement, and status writers (commands, tasks, admin actions, signals, migrations, bulk writes), database-held invariants, amount and currency binding, capture, refund, and reversal, entitlement grant against revocation, side-effecting actions, email and notification abuse, algorithmic resource exhaustion and its per-surface bounds | `references/a06-insecure-design.md` |
-| **A07** The user model as an identity contract (identifier, normalization, collation, `is_active`), password policy and breached-corpus screening, sessions and session engines, rotation and revocation, JWT and SimpleJWT, token storage, brute force and enumeration, password reset, email change and purpose-bound tokens, MFA and TOTP seed storage, OAuth2/OIDC and social login with the mix-up attack, passkeys and WebAuthn, `REMOTE_USER` header authentication, API keys | `references/a07-authentication-failures.md` |
+| **A06** Which flows need a rate limit or anti-automation, the inventory of money, credit, entitlement, and status writers (commands, tasks, admin actions, signals, migrations, bulk writes), database-held invariants, finite decimal ranges, amount and currency binding, capture, refund, and reversal, entitlement grant against revocation, side-effecting actions, email and notification abuse, algorithmic resource exhaustion and its per-surface bounds | `references/a06-insecure-design.md` |
+| **A07** The user model as an identity contract (identifier, normalization, collation, `is_active`), whole-password blocklists and Unicode handling, sessions and session engines, rotation and revocation, JWT and SimpleJWT, token storage, brute force and enumeration, password reset, email change and purpose-bound tokens, recovery codes, MFA and TOTP seed storage, OAuth2/OIDC and social login with the mix-up attack, passkeys and WebAuthn assurance, `REMOTE_USER` header authentication, API keys | `references/a07-authentication-failures.md` |
 | **A08** Insecure deserialization (`pickle`, `yaml`, and the cache, session, and fixture paths Django runs unasked), Celery task messages and the remote-control channel, Django's built-in tasks framework and its inline default backend, signed cookies and data, inbound webhook integrity (raw body, signature, timestamp, replay, per-provider schemes, tenant binding), outbound webhook delivery, pipeline and artifact integrity | `references/a08-integrity-and-deserialization.md` |
-| **A09** The never-log list, error-report scrubbing, the security event set, lifecycle hooks and audit guarantees, log injection and integrity, forensic readiness (append-only sinks, hash chains and their limits, clocks, correlation identifiers), decoy records and canary tokens | `references/a09-logging-and-alerting.md` |
-| **A10** Fail-open against fail-closed checks, error views and stack-trace leakage, races and TOCTOU, constraints against row locks, the `select_for_update()` failure modes, `get_or_create()`, state-transition enforcement, side effects and the commit boundary, idempotency-key design, ReDoS and regular-expression cost | `references/a10-exceptional-conditions.md` |
+| **A09** The never-log list, error-report scrubbing, the security event set, lifecycle hooks and audit guarantees, log injection and integrity, forensic readiness (append-only sinks, hash chains and their limits, clocks, correlation identifiers), tracing baggage at ingress and egress, decoy records and canary tokens | `references/a09-logging-and-alerting.md` |
+| **A10** Fail-open against fail-closed checks, error views and stack-trace leakage, races and TOCTOU, constraints against row locks, the `select_for_update()` failure modes, `get_or_create()`, state-transition enforcement, conditional HTTP edits, side effects and rollback, idempotency-key design, ReDoS and regular-expression cost | `references/a10-exceptional-conditions.md` |
 
 ### Cross-cutting surfaces
 
@@ -94,18 +94,18 @@ you rather than by OWASP number.
 | GraphQL resolver authorization and nested traversal, all-fields types, document depth, alias, token, and cost limits, introspection and error masking, mutations and nested writes, batching, persisted operations, Django Ninja routes with no `auth=`, FastAPI routes with no dependency and its default validation echo, gRPC servicers, interceptors, and protobuf limits, reflection and channelz | `references/graphql-and-alternative-api-surfaces.md` |
 | Async and ASGI boundaries, sync ORM access, request and tenant context, WebSocket origin checks, per-connection authentication and authorization, long-lived consumer limits, subscriptions on the subscribe and publish paths | `references/async-and-channels.md` |
 | File uploads from the request to the reader: type and content validation, filenames and storage keys, object-storage configuration, per-tenant buckets against shared prefixes, delegated upload URLs across S3, GCS, and Azure, quarantine and promotion, scan verdict caching and CDR, callback trust, SVG, image and archive bombs, size and quota limits, private downloads, CDN caching of private objects | `references/file-uploads.md` |
-| AI agents and MCP tool surfaces: DRF viewsets republished as tools, agent token audience validation, tool scope intersected with user permissions, model output and retrieved content as untrusted input, per-agent cost and concurrency limits, server-enforced confirmation, tool-call audit, the LLM and Agentic Top 10 mapping | `references/agent-and-llm-interfaces.md` |
-| The auditing agent's own access: the credential files it must never open, the name-by-location rule for every output it writes, the kind, scope, and life of its own repository credential, CI token, and deploy key, instructions inside content as data, the confirmation gate on a recommended rotation or revocation, the command and change record a layer the agent cannot edit has to author | `references/agent-operator-security.md` |
-| Database roles and privilege separation, row-level security, tenant context on pooled connections, verified database TLS, field-level encryption and blind indexes, raw SQL as an isolation bypass, NoSQL and Redis injection, read-replica staleness, transaction isolation and the serialization-failure retry, connection exhaustion, copies of production data | `references/data-layer-and-database.md` |
+| AI agents and MCP tool surfaces: DRF viewsets republished as tools, HTTP and stdio trust boundaries, access-token resource binding, tool scope intersected with user permissions, model output and retrieved content as untrusted input, per-agent cost and concurrency limits, human approval and permission checks at execution, tool-call audit, the LLM and Agentic Top 10 mapping | `references/agent-and-llm-interfaces.md` |
+| Passive review and permitted evidence, the credential files it must never open, the name-by-location rule for every output it writes, the kind, scope, and life of its own repository credential, CI token, and deploy key, instructions inside content as data, the confirmation gate on a recommended rotation or revocation, the command and change record a layer the agent cannot edit has to author | `references/agent-operator-security.md` |
+| Database roles and privilege separation, command-specific row policies, tenant agreement across foreign keys, tenant context on pooled connections, verified database TLS, field-level encryption and blind indexes, raw SQL as an isolation bypass, NoSQL and Redis injection, read-replica staleness, transaction isolation and the serialization-failure retry, connection exhaustion, production copies and restore acceptance | `references/data-layer-and-database.md` |
 | Deletion completeness and erasure, soft-delete tombstones and the traversals they leak through, files left after a row is deleted, retention that can be shown to have run, anonymization against pseudonymization, the personal-data inventory in the model layer, export and subject-access endpoints, audit history against erasure, lower environments | `references/data-lifecycle-and-privacy.md` |
-| Service-to-service identity: machine-token validation (algorithm pinning, `iss`, `aud`, required claims), JWKS caching and rotation, sender-constrained tokens, client-certificate identity behind a proxy, network position as authentication, downstream token exchange, secret storage and delivery, `SECRET_KEY` rotation, the leaked-secret response | `references/service-identity-and-secrets.md` |
+| Service-to-service identity: opaque-token introspection, JWT validation (algorithm pinning, `iss`, `aud`, required claims), JWKS caching and rotation, sender-constrained tokens, client-certificate identity behind a proxy, network position as authentication, downstream token exchange, secret storage and delivery, `SECRET_KEY` rotation, the leaked-secret response | `references/service-identity-and-secrets.md` |
 | TLS, HSTS, and hybrid post-quantum key exchange at the edge, the reverse proxy and `X-Forwarded-*` trust, the client IP behind proxies, header ownership, request smuggling and the parser chain, operational and development endpoints in production, Gunicorn and systemd hardening, container images and secrets in layers, static and media, cache and queue exposure | `references/deployment-and-runtime.md` |
 
 ### Package decisions
 
 | Concern | Reference file |
 |---|---|
-| Vetted security-library choices, compatibility, minimum-safe floors, conditional, existing-install-only, and rejected candidates (current as of 9 Aug 2026) | `references/security-hardening-libraries.md` |
+| Dated package decisions, compatibility, advisory-specific fixes and conditions for use | `references/security-hardening-libraries.md` |
 
 ## Ownership and boundaries
 
@@ -192,14 +192,15 @@ safe. The user has just finished a feature and wants a look at it. Behavior:
   made obvious.
 - Treat the codebase as **read-only**. Do not edit, refactor, or "fix in
   place" unless the user explicitly asks you to apply fixes afterward.
+- Limit tools and evidence collection to the authorized scope. See "Principle" in `references/agent-operator-security.md`.
 - Optionally run the bundled scripts for fast triage, then read the code
   yourself. Scripts surface indicators. They do not replace judgment.
 - Investigate before you flag. Confirm the data flow and the reachability of
   a sink. Do not pattern-match a keyword into a finding.
 - Produce a findings report in the exact format in
   `references/00-methodology-and-severity.md`. Order it by severity. Each
-  finding carries a location, a CWE, an OWASP mapping, the evidence it was
-  confirmed on, and a concrete fix. End with what you did *not* review.
+  finding gives its location, OWASP category, confirmed evidence and fix.
+  Give the specific CWE or explain the uncertainty. End with the limits of the review.
 
 **Write-time.** Trigger when you generate or modify backend code. Behavior:
 
@@ -295,13 +296,11 @@ repository. Three more apply to this skill's own actions.
 - **A live credential exposure found during a sweep.** Stop the sweep at once
   and escalate with the five fields below. Do not continue the review while a
   live credential is exposed.
-- **A rotation, a revocation, a disable, or a delete.** Never execute one, at
-  any level of confidence. Recommend it, write the exact command, and wait
-  for a person. `references/agent-operator-security.md`, "The confirmation
-  gate on a recommended action" owns the rule.
-- **A read that would open credential material.** Refuse it, and ask for the
-  value instead. `references/agent-operator-security.md`, "What the agent
-  must never read" owns the file set.
+- **Rotation, revocation, disablement or deletion.** Describe the proposed repair and its effects.
+  A separately authorized operator decides and executes it.
+  See "The confirmation gate on a recommended action" in `references/agent-operator-security.md`.
+- **Credential material.** Stop before opening the file. Request a sanitized observation from the operator.
+  See "What the agent must never read" in `references/agent-operator-security.md`.
 
 The handoff carries five fields:
 
@@ -311,8 +310,7 @@ The handoff carries five fields:
    location and the shape of the exposure, and never the value.
 3. **The candidate causes you eliminated, and how.** Name each one, and the
    retrieved text that ruled it out.
-4. **The single decision or action you need from the human.** State one: the
-   command to run, the value to supply, or the confirmation to proceed.
+4. **The decision or evidence needed.** Name one operator decision, sanitized observation or authorization needed to proceed.
 5. **The state you leave behind, and whether it is safe to leave.** Give the
    coverage ledger as it stands, and name the surfaces still unexamined.
 
@@ -338,12 +336,12 @@ template.
 
 ## Freshness
 
-The claims here were verified against Django 6.1, 6.0.8, and 5.2.17 LTS, with
-DRF 3.18.0. The foundation is the OWASP Top 10:2025, the API Security Top
-10:2023, and ASVS 5.0.0. The agent tokens come from the OWASP Top 10 for LLM
-Applications 2026 and the Top 10 for Agentic Applications 2026.
-`references/security-hardening-libraries.md` carries its own index date, and
-that date governs every package version claim in it.
+The last broad framework and package review took place in August 2026.
+See `references/a03-software-supply-chain.md` for dated framework and runtime support.
+See `references/security-hardening-libraries.md` for individual package checks.
+Historical behavior examples retain their original evidence dates.
+The skill uses OWASP Top 10:2025, API Security Top 10:2023 and ASVS 5.0.0.
+Agent mappings use the 2026 OWASP LLM and Agentic editions.
 
 Review again at the next Django feature release, and no later than
 9 Feb 2027. Re-run the A03 dependency gate against the project's actual

@@ -35,9 +35,10 @@ each file's exact surface, so do not duplicate that list here.
 ## Two modes
 
 - **Review-time.** Audit existing code, and produce prioritized findings.
-  Each finding carries a severity, a location, a CWE and OWASP mapping, the
-  confirmed source-to-sink path with the protection that failed, and a fix.
-  The codebase stays read-only. Load `references/01-audit-workflow.md` before
+  Each finding gives a severity, location, OWASP category, confirmed evidence and a fix.
+  Give the specific CWE or explain why the evidence cannot establish one.
+  Keep the codebase read-only. Apply the tool and evidence limits in `references/agent-operator-security.md`.
+  Load `references/01-audit-workflow.md` before
   any topic file. It owns the sweep, and the topic files answer the questions
   the sweep generates. The report ends with what was not reviewed.
 - **Write-time.** Apply the standing secure-default contract while you
