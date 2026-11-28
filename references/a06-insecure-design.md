@@ -85,8 +85,7 @@ rate".
 
 ## Algorithmic resource exhaustion
 
-Maps to CWE-400 (Uncontrolled Resource Consumption) and CWE-770 (Allocation of
-Resources Without Limits). Maps also to CWE-674 (Uncontrolled Recursion)
+Use CWE-770 for allocation without limits. Use CWE-674 for uncontrolled recursion
 wherever the input nests. OWASP API4:2023 Unrestricted Resource Consumption is
 the API-security mapping. The Top 10:2025 has no denial-of-service category.
 This file therefore owns the design question, which is which inputs need a
@@ -372,19 +371,11 @@ then holds nothing, and the model still reads as though it holds everything.
 
 - **A bounded column that accepts NULL.** A `CheckConstraint` rejects only a
   condition that is false, so `Q(balance__gte=0)` accepts a NULL balance. A
-  `UniqueConstraint` counts two NULLs as two different values, so
-  `fields=["coupon", "account"]` permits unlimited rows with no account. Make
-  every column in `fields`, and every column that a check bounds, `NOT NULL`.
-  The `condition=` column is the exception, because a partial constraint tests
-  it for NULL on purpose.
-- **A backend that does not support the form.** Django creates a
-  `CheckConstraint` only where `supports_table_check_constraints` is true. It
-  creates a `UniqueConstraint(condition=...)` only where
-  `supports_partial_indexes` is true. Where either is false the migration
-  applies with no error, and the constraint is absent. The system check
-  reports `models.W027` or `models.W047`, and a warning stops no deploy. Run
-  `manage.py check` on the project. Read either identifier as a missing
-  invariant. Checked against the Django 6.0.7 source on 27 Aug 2026.
+  unique constraint normally permits multiple null-bearing keys. Require values where the domain needs them.
+  For a nullable key, define which nulls may coexist.
+- **Backend support.** A successful migration can omit an unsupported constraint.
+  Use the warning table in "Push the invariant into a constraint" in `a10-exceptional-conditions.md`.
+  Verify the deployment alias, migrated definition and actual enforcement.
 
 A constraint added to a table that already violates it fails at deploy time;
 `a03-software-supply-chain.md`, "Migration and data-integrity safety" owns
@@ -419,6 +410,32 @@ anything derived from an amount. That includes a discount percentage, a tax
 rate, a shipping cost, and a loyalty multiplier. It also includes the currency
 of the total. A total that is correct in one currency and labeled as another
 is a manipulation, and it passes every numeric validator.
+
+Define the type, unit, scale, rounding rule and inclusive bounds of each monetary amount or quantity.
+Bound input length before parsing. Use integer minor units or a fixed-scale decimal suitable for the currency.
+Avoid conversion through binary floating point. With Python `Decimal`, test `is_finite()` before comparisons or arithmetic.
+Reject NaN, infinities, excessive scale and values outside the permitted range.
+
+**Write-time.** Apply the same numeric contract in the serializer, domain service and each non-HTTP writer.
+For example, the following service accepts quantities with at most two decimal places.
+The parser must first bound the input size. DRF must translate a rejected value to a field validation error.
+
+```python
+from decimal import Decimal
+
+
+def validate_quantity(quantity: Decimal) -> Decimal:
+    if not isinstance(quantity, Decimal) or not quantity.is_finite():
+        raise ValueError("Quantity must be a finite decimal.")
+    if quantity.as_tuple().exponent < -2:
+        raise ValueError("Quantity has more than two decimal places.")
+    if not Decimal("0.01") <= quantity <= Decimal("100.00"):
+        raise ValueError("Quantity is outside the permitted range.")
+    return quantity
+```
+
+Add a compatible database constraint. Test both bounds, an allowed fraction and rejected values.
+Return a validation error before any state change. Resolve prices, currencies, taxes and exchange rates from trusted business data.
 
 In DRF the form is that the field is absent from the serializer, or read-only
 on it. The code sets the value in `perform_create()` or in the service layer
@@ -636,6 +653,7 @@ its source. Materialise it only with an invalidation path beside it.
 - [ ] The datastore enforces the invariant of each such transition, rather
       than a check on one entry point. A serializer or form validator counts
       as a message, and not as a guarantee.
+- [ ] Every writer enforces type, unit, scale, finiteness and range before a monetary state change.
 - [ ] Prices, currencies, discounts, tax, and quantity ceilings resolve from
       server-side records. A client-supplied identifier keys those records. No
       monetary value comes from the request body.
@@ -659,10 +677,8 @@ its source. Materialise it only with an invalidation path beside it.
       receivers, data migrations, `update()`, `bulk_create()`,
       `bulk_update()`, and `loaddata`. It covers raw SQL and every writer
       outside this codebase. It covers more than viewsets and views.
-- [ ] Every column in a `UniqueConstraint` `fields` list is `NOT NULL`, and
-      so is every column a check bounds. `manage.py check` reports no
-      `models.W027` and no `models.W047`. A sum over many rows carries its own
-      ceiling, beside the constraint on each single row.
+- [ ] The schema implements the intended null behavior. Check the constraint on the deployment alias with accepted and rejected rows.
+      Check the limit on the total across rows separately.
 - [ ] Value bounds are `CheckConstraint`s, and "at most one live row" is a
       `UniqueConstraint`. That constraint carries `condition=` where a
       cancelled or superseded row must stop blocking. Both appear in

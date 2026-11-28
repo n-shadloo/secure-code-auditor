@@ -7,7 +7,7 @@ parser and decompression hazards. They also include quotas, object-store
 configuration, delegated upload and download URLs, and authorization for
 private files.
 
-Maps primarily to CWE-434, CWE-22, CWE-79, CWE-400, CWE-409, CWE-284, and
+Maps primarily to CWE-434, CWE-22, CWE-79, CWE-409 and
 CWE-770. Relevant OWASP categories include A01:2025, A02:2025, A05:2025,
 A06:2025, A08:2025, and API4:2023.
 
@@ -285,9 +285,8 @@ that nobody chose is the uploader's.
 
 Storage configuration decides whether any of the controls above are reachable.
 An object that a reader can get without the application has no authorization on
-it at all. Maps to CWE-284 (Improper Access Control), CWE-668 (Exposure of
-Resource to Wrong Sphere), and CWE-732 (Incorrect Permission Assignment), under
-A01:2025 and A02:2025.
+it at all. Use CWE-862 when a required access check is missing.
+Use CWE-668 for exposure to the wrong recipients or CWE-732 for incorrect permissions. See A01:2025 and A02:2025.
 
 ### Principle layer
 
@@ -460,7 +459,7 @@ Bind all seven of these, because each unbound one is a specific attack:
 - **The key**, server-generated, or at minimum pinned to a tenant prefix. An
   unconstrained key writes over another tenant's object (CWE-22, CWE-639).
 - **A maximum size**, and a minimum. Without one the URL is an unmetered write
-  into your storage bill (CWE-770, CWE-400; API4:2023).
+  into your storage bill (CWE-770, API4:2023).
 - **The content type**, so the object cannot later be served as something
   active (CWE-79, CWE-116).
 - **The shortest workable lifetime.** A long-lived URL outlives the session

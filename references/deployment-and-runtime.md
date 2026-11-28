@@ -497,8 +497,8 @@ owns schema and browsable-API exposure, and A02 owns the `DEBUG` error page
 itself.
 
 CWE-215 (Insertion of Sensitive Information Into Debugging Code), CWE-489
-(Active Debug Code), and CWE-287 (Improper Authentication) for an operational
-endpoint that requires none. Severity: critical for a reachable Werkzeug
+(Active Debug Code) and CWE-306 where critical functionality lacks authentication.
+Severity is critical for a reachable Werkzeug
 console or Debug Toolbar, medium for metrics and health disclosure.
 
 ## Gunicorn hardening
@@ -594,6 +594,9 @@ pass to every child process, and root and the service account read them in
 service alone.
 
 ## Container images
+
+Check image component support under "Runtime support and lifecycle" in `a03-software-supply-chain.md`.
+For multi-platform images, apply "Platform coverage for OCI images" in the same reference.
 
 ### Principle layer
 
@@ -815,9 +818,8 @@ prefix that is correct alone still exposes the parent directory.
 - Never shared-cache authenticated or personalized responses by default. Audit
   `cache_page`, `UpdateCacheMiddleware`, proxy/CDN rules, `Vary`, `Set-Cookie`,
   and `Cache-Control` together, and test with two users and two tenants.
-- Keep Django at the current patch level in the supported line: 6.1, 6.0.8, or
-  5.2.17 as of 9 Aug 2026. The 2026 cache fixes themselves landed in 6.0.7 and
-  5.2.16. See A01 for audience-safe keys, authorization order, invalidation,
+- Use the supported patch identified in "Run a supported Django" in `a03-software-supply-chain.md`.
+  A01 lists the historical cache fixes across releases. See A01 for audience-safe keys, authorization order, invalidation,
   and private-response policy. Infrastructure configuration cannot repair a key
   that omits security context.
 

@@ -9,8 +9,8 @@ into document and key-value stores. They also cover read-replica staleness in
 authorization decisions, connection exhaustion, and where copies of production
 data are allowed to travel.
 
-Maps primarily to CWE-250, CWE-269, CWE-284, CWE-295, CWE-311, CWE-89, CWE-943,
-and CWE-400. Relevant OWASP categories include A01:2025, A02:2025, A04:2025,
+Maps primarily to CWE-250, CWE-269, CWE-295, CWE-311, CWE-89, CWE-943 and CWE-770.
+Relevant OWASP categories include A01:2025, A02:2025, A04:2025,
 A05:2025, and A06:2025, and API1:2023.
 
 This file owns **the database as a boundary of its own**. That scope is
@@ -33,6 +33,7 @@ delivery around all of it.
 - [Principle](#principle)
 - [Database roles and privilege separation](#database-roles-and-privilege-separation)
 - [Row-level security as a backstop](#row-level-security-as-a-backstop)
+  - [Tenant agreement across foreign keys](#tenant-agreement-across-foreign-keys)
 - [Tenant context on a pooled connection](#tenant-context-on-a-pooled-connection)
 - [Verified database connections](#verified-database-connections)
 - [Field-level encryption and searchable lookups](#field-level-encryption-and-searchable-lookups)
@@ -45,6 +46,9 @@ delivery around all of it.
 - [Review checklist](#review-checklist)
 
 ## Principle
+
+See "Runtime support and lifecycle" in `a03-software-supply-chain.md` for database and driver support.
+See "Amount and currency binding" in `a06-insecure-design.md` for numeric domains shared by all writers.
 
 Application-layer controls all share one assumption: that every path to the
 data goes through the application. Raw SQL, a management command, a Celery
@@ -180,8 +184,7 @@ when:
 - the team cannot commit to the connection discipline in the next section.
   Row-level security wired to a session-scoped setting behind a
   transaction-mode pooler is a cross-tenant breach, not a control;
-- the team cannot absorb the debugging cost. Unset context yields *zero rows*
-  rather than an error, so bugs present as mysteriously empty results.
+- the team cannot verify how the policy handles a missing or malformed tenant setting.
 
 Three non-negotiables if you adopt it:
 
@@ -195,30 +198,35 @@ CREATE POLICY tenant_isolation ON app.invoice
   WITH CHECK (tenant_id = current_setting('app.current_tenant')::uuid);
 ```
 
-1. The application connects as a **non-owner, non-superuser** role that does
-   not hold `BYPASSRLS`. Policies do not apply to owners or superusers, and a
-   `BYPASSRLS` role bypasses them as well. That attribute belongs to the role
-   rather than to the table, so it appears in no policy listing. Read it from
-   `pg_roles.rolbypassrls`.
-2. `ENABLE` **and** `FORCE`. `ENABLE` alone leaves the owner exempt silently.
+1. Use a non-owner, non-superuser application role without `BYPASSRLS`.
+   Check `pg_roles.rolbypassrls` on the role used by the application.
+2. Enable row security. Use `FORCE` to apply policies to the table owner.
+   Superusers and roles with `BYPASSRLS` remain exempt.
 3. Tenant context is **transaction-scoped**, never session-scoped.
 
-A reviewer should check two details explicitly. The single-argument
-`current_setting('app.current_tenant')` **raises** when the setting is unset,
-which fails loudly. The two-argument
-`current_setting('app.current_tenant', true)` returns NULL, which makes the
-predicate false and returns zero rows silently. Pick deliberately, and know
-which one the policy in front of you uses. Policies also live in the database
-catalog, not in `migrations/`. They therefore **drift** from the schema unless
-you create and alter them inside migrations like any other object.
+PostgreSQL raises an error if one-argument `current_setting` cannot find the setting.
+With `missing_ok=true`, an unknown setting returns SQL NULL. An equality predicate then cannot pass.
+An existing empty or malformed value can still fail the UUID cast.
+Define the expected failure for each case. Create and change policies in versioned migrations.
 
-A `WITH CHECK` clause stops a write that inserts or updates a row into another
-tenant. For an `ALL` or an `UPDATE` policy with no `WITH CHECK` clause,
-PostgreSQL uses the `USING` expression as the check as well. The trap is a
-`FOR SELECT` policy next to a separate permissive write policy. The read
-predicate never applies to the write, and permissive policies combine with
-`OR`. Write both clauses explicitly on every policy that permits a write, so
-the reviewer reads the write rule directly.
+PostgreSQL applies table privileges and row policies to the actual SQL command.
+A statement that reads columns or uses `RETURNING` can also require applicable SELECT privileges and policies.
+For example, an UPDATE with a column predicate can require both SELECT and UPDATE policies.
+
+| Policy command | Existing rows | Proposed rows |
+|---|---|---|
+| SELECT | `USING` | No check clause allowed |
+| INSERT | No using clause allowed | `WITH CHECK` |
+| UPDATE | `USING` | `WITH CHECK`, or this policy's `USING` if omitted |
+| DELETE | `USING` | No check clause allowed |
+| ALL | `USING` when the command examines rows | `WITH CHECK` for proposed rows, or this policy's `USING` if omitted |
+
+Within each applicable command group, at least one permissive policy must pass. Every applicable restrictive policy must pass.
+An ordinary update can affect zero rows when its target is invisible. A failed proposed-row check raises an error.
+
+**Write-time.** Test with the application role and transaction-scoped tenant context.
+Check an allowed edit, an invisible target and a visible row proposed for another tenant.
+Record the affected-row count or error and the committed row.
 
 `FORCE` also reaches the migration role, because that role owns the table. A
 data migration that writes a row then fails the `WITH CHECK` clause. Teams
@@ -265,12 +273,41 @@ blanket schema grant reaches all three below, so check each one.
 - **A materialized view.** It stores the rows that its query selected. No
   policy runs when a role reads that stored copy.
 
-Note for operations: `pg_dump` sets `row_security` to `off` by default, so it
-dumps all the rows. A role that policies restrict, and that cannot bypass
-them, gets an error instead of a partial dump. The `--enable-row-security`
-flag is the opt-in that makes the output policy-filtered, and that is the
-silently **incomplete** dump. Give backups a dedicated role that reads every
-row it must read. A restore test that compares the row counts proves it.
+`pg_dump` normally disables row filtering. A role subject to a policy then gets an error if the dump requires unrestricted access.
+With `--enable-row-security`, the dump can include only the rows visible to the backup role.
+Record the intended scope. Compare counts and protected fixtures after restore. See "Copies of production data".
+
+### Tenant agreement across foreign keys
+
+If both child and parent store a tenant, separate references can admit a child from one tenant under another tenant's parent.
+PostgreSQL checks referential integrity independently of row policies.
+Use a composite foreign key from the child's `(tenant_id, project_id)` to the same columns on the parent.
+For example, both columns in this relationship are mandatory.
+
+```sql
+CREATE TABLE project (
+    tenant_id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    PRIMARY KEY (tenant_id, project_id)
+);
+
+CREATE TABLE work_item (
+    item_id bigint PRIMARY KEY,
+    tenant_id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    FOREIGN KEY (tenant_id, project_id) REFERENCES project (tenant_id, project_id)
+);
+```
+
+The parent needs a matching primary or unique key. Index the child columns if parent updates or deletes require it.
+With default `MATCH SIMPLE`, a null in either child column exempts the pair from the check.
+Use non-null columns for mandatory relationships. Define permitted null combinations for optional parents.
+A shared catalog or a child that derives its tenant solely from its parent has a different contract.
+
+**Write-time.** Keep actor authorization in the service. Verify the actual constraint after migration.
+Django 5.2's internal `ForeignObject` creates neither a database foreign key nor an index.
+Where supported, add a `NOT VALID` foreign key to enforce new writes. Repair old pairs before `VALIDATE CONSTRAINT`.
+Check a matching pair, a cross-tenant pair and a missing required parent through the import path.
 
 ## Tenant context on a pooled connection
 
@@ -889,6 +926,21 @@ the deletion guarantee itself. That guarantee is the fan-out that reaches every
 copy, the per-target completion ledger, and the per-subject key destruction for
 stores which cannot delete in place.
 
+**Restore acceptance.** Record the backup's scope, timeline, recovery target and independent keys, revocations and erasure records.
+A logical dump covers the selected objects. Physical point-in-time recovery requires a base backup and the necessary sequence of archived WAL.
+`pg_verifybackup` checks the physical backup against its manifest. Startup and application checks require separate evidence.
+
+Hold customer traffic and external deliveries during reconciliation. Use synthetic fixtures through the application role.
+Verify a permitted read and a denied read across tenants. Confirm that a later revocation still denies access.
+Replay the independent erasure ledger before checking that the erased subject remains absent.
+
+**Write-time.** Define the recovery point objective (RPO) and recovery time objective (RTO) before the exercise.
+Use a committed marker on the recovered timeline to bound data loss. Record the precision of the marker interval.
+Measure recovery time from the agreed outage start until all required service checks pass.
+For example, an incident at 10:03 follows a verified commit marker at 10:00 on the recovered timeline.
+With contiguous history, data loss is at most three minutes. Checks completed at 10:31 give 28 minutes from outage start.
+Record the result and owner for each objective before releasing traffic.
+
 ## Review checklist
 
 ### Stack-neutral
@@ -935,10 +987,10 @@ stores which cannot delete in place.
       DML-only role. `ALTER DEFAULT PRIVILEGES` is set, so new migrations'
       tables stay readable. The test runner's `CREATEDB` belongs to a CI role.
       The runtime role holds no write on the migration bookkeeping table.
-- [ ] Row-level security uses `ENABLE` **and** `FORCE`. The application role
-      is neither the table owner nor a `BYPASSRLS` role, and `WITH CHECK`
-      covers writes as well as reads. Each partition, view, and materialized view
-      over a protected table is checked in its own right.
+- [ ] The runtime role has no ownership, superuser privilege or `BYPASSRLS`. Protected tables use `ENABLE` and `FORCE`.
+      Check existing and proposed rows under each applicable policy command. Check partitions, views and materialized views separately.
+- [ ] Required tenant-owned relationships enforce matching tenant keys on imports and application writes.
+- [ ] Restore evidence covers allowed access, denied access, revocations, erasure and the recovery objectives.
 - [ ] Tenant context is set with `set_config(..., true)` as the first
       statement of the outermost `transaction.atomic()`, never a session `SET`
       and never inside a nested block; schema-per-tenant deployments use

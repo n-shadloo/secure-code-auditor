@@ -529,6 +529,26 @@ outbound call propagate it. The edge must replace a client-supplied
 as an explicit argument. That value must be the same across the tiers rather
 than one value per tier.
 
+**Tracing baggage.** An inbound `baggage` header has no proof of origin.
+Resolve actor, tenant, roles and billing authority from authenticated application state.
+Discard public baggage unless a documented contract permits specific low-sensitivity keys, values and lengths.
+Keep this policy separate from `traceparent` and `tracestate`.
+
+**Write-time.** Build a fresh carrier for each approved destination. Omit baggage from third-party requests without a propagation agreement.
+Apply the destination policy to instrumented HTTP clients, queues, retries and redirects.
+Verify the final carrier at a local recording receiver with instrumentation enabled.
+Check the telemetry exporter separately. A clean trace cannot establish which headers left the service.
+
+| Synthetic fixture | Expected evidence |
+|---|---|
+| Tenant A sends a baggage label naming tenant B | Access stays scoped to A. The internal context excludes the caller label. |
+| An internal call carries one approved key and one unknown key | The recording receiver sees only the approved key. |
+| The call redirects to a third party | The external receiver sees no baggage header. |
+| A discarded value contains a unique marker | The exporter records no marker in attributes, events or logs. |
+
+OpenTelemetry describes baggage propagation separately from telemetry export.
+Use CWE-201 for confirmed sensitive disclosure. Use CWE-863 if baggage caused an incorrect access decision.
+
 **Record the decision, not only the event.** The line "user opened record 41"
 is weaker than a line that names four facts. These facts are which principal
 acted, which permission the code consulted, which object it resolved to, and
@@ -749,6 +769,7 @@ first false alert to identify them for you.
 
 ## Review checklist
 
+- [ ] The receiving service and the telemetry exporter each see only the baggage permitted for that destination.
 - [ ] No passwords/tokens/`Authorization`/PANs/excess PII in logs or log
       middleware.
 - [ ] `sensitive_variables`/`sensitive_post_parameters` on auth/payment paths.

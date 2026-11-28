@@ -20,6 +20,7 @@ flows worth attacking, and this file keeps the mechanics and the fixes.
 - [Don't leak on error](#dont-leak-on-error)
 - [Fail closed](#fail-closed)
 - [Races, TOCTOU, and adversarial sequencing](#races-toctou-and-adversarial-sequencing)
+  - [Conditional HTTP edits](#conditional-http-edits)
 - [Idempotency](#idempotency)
 - [Regular expressions and algorithmic cost](#regular-expressions-and-algorithmic-cost)
 - [Review checklist](#review-checklist)
@@ -320,29 +321,28 @@ when the answer is no. `UniqueConstraint(condition=...)` needs partial indexes,
 which MySQL and MariaDB do not have, so the partial unique above becomes
 nothing there. `CheckConstraint` needs table check constraints, which Django
 reports as absent on MySQL below 8.0.16, so `reservation_seats_positive`
-becomes nothing there. `ExclusionConstraint` is PostgreSQL only. The single
-signal is a system check warning: `models.W027` for the check constraint and
-`models.W036` for the conditional unique constraint. Both say "A constraint
-won't be created". Both are warnings, so `makemigrations` and `migrate` report
-success and the table ships with no invariant. Name the database vendor and
-version of the deployment before you accept a constraint as the defense. Run
-`manage.py check` against that backend, and read `SILENCED_SYSTEM_CHECKS` for
-an entry that hides these ids (`a02-security-misconfiguration.md`,
-"Configuration drift and the expiring exception"). Where the backend cannot
-carry the constraint, fall back to the anchor-row lock above, and record in the
-review that the defense is now application-side.
+becomes nothing there. `ExclusionConstraint` requires PostgreSQL.
+Django reports these backend limitations in its database checks.
 
-**A NULL does not equal a NULL, so a nullable column in `fields=` defeats
-uniqueness.** This is standard SQL, and it holds on PostgreSQL, MySQL, and
-SQLite. Rows that carry NULL in a constrained column never collide with each
-other, however many of them exist. The defect usually arrives after the
-constraint does. A later migration makes the tenant column, the scope column,
-or the key column nullable. The invariant then stops holding for exactly the
-rows an attacker can produce. Require `null=False` on every column that
-`fields=` names. Where the column must stay nullable, normalize the empty case
-to a sentinel value that compares equal, or set `nulls_distinct=False` on the
-constraint. That option needs Django 5.2 and PostgreSQL 15 or later, and it
-warns with `models.W047` elsewhere.
+| Required invariant | Declaration | Warning if unsupported |
+|---|---|---|
+| Each row satisfies a condition | `CheckConstraint(condition=...)` | `models.W027` |
+| Qualifying rows have unique keys | `UniqueConstraint(condition=...)` | `models.W036` |
+| Nulls collide in a unique key | `UniqueConstraint(nulls_distinct=False)` | `models.W047` |
+
+Use owner-provided results from `manage.py check --database <alias>` for each routed, migrated test database.
+Match the production engine and major version. Check silenced warnings, actual columns and the index predicate.
+An unqualified check skips database-dependent checks. Verify one permitted row and one conflicting row on that backend.
+For example, a second active entitlement must fail when the partial index permits one per member.
+An archived entitlement may coexist if the predicate excludes it.
+In PostgreSQL tests, match SQLSTATE and the expected constraint or column in structured diagnostics.
+Use 23502 for a null in a required column and 23503 for a foreign-key violation.
+Use 23505 for a uniqueness violation and 23514 for a check violation.
+
+By default, rows with a null component can coexist under an ordinary unique constraint.
+Use non-null columns when the domain requires a value. For nullable keys, specify whether two nulls must collide.
+Django 5.0 introduced `nulls_distinct`. PostgreSQL 15 and later support it.
+On an unsupported backend, setting the option explicitly can omit the entire unique constraint.
 
 A `condition=` reads nullability the other way, and the difference matters. A
 condition that tests for NULL explicitly is correct, which is why
@@ -352,17 +352,10 @@ row. The partial index then excludes that row, and the constraint never sees
 it.
 Read every `condition=` for a comparison against a column that can be NULL.
 
-The constraint holds only as far as the code that receives its `IntegrityError`.
-That error is what "the loser fails loudly" means in practice, so read the
-handler for it on every guarded write. Two shapes cancel the defense. The
-first is a broad `except Exception` or a bare `except` around the insert. It
-turns the loss into a silent pass, and it lets the duplicate effect run anyway;
-this is the same swallowing that "Fail closed" above rejects for an auth check.
-The second is no handler at all. `IntegrityError` is not an `APIException`, so
-DRF's handler returns `None` and the response is a 500. The client SDK retries
-it and runs the race again. Catch `IntegrityError` at the specific write that
-can lose, and map it to 409. Return no constraint name and no database text in
-that body, and keep the detail in the server-side log.
+Catch an expected `IntegrityError` outside the atomic block that rolls back the failed write.
+Match the actual constraint to the expected business conflict before translating the error.
+Use the endpoint's documented conflict response. Propagate unrelated failures through normal error handling.
+Keep database messages and constraint names out of client responses.
 
 Do not mistake DRF's serializer-level uniqueness for that enforcement.
 `UniqueValidator` and `UniqueTogetherValidator` run a queryset existence check
@@ -434,6 +427,48 @@ lock. Grep for the bypassable shape `get()` → `if` → `save()`. The enforced
 shapes are a conditional `.update()` or a `select_for_update()` read inside
 `atomic()`. `a06-insecure-design.md`, "Business-logic abuse" holds the flow
 inventory that decides which transitions you must enforce at all.
+
+#### Conditional HTTP edits
+
+An editor can submit an old security setting after another editor revokes access.
+A lock taken at submission cannot identify the version that the first editor saw.
+If stale edits are forbidden, issue a strong ETag for the editable representation.
+Change it whenever that representation changes, including changes by workers and admin actions.
+Use distinct tags for different representations or define one canonical editable representation.
+
+Authenticate the caller and check current object access before evaluating `If-Match`.
+Keep the ordinary response for an invisible object. Parse the header according to RFC 9110.
+A list matches any current strong tag. A weak tag cannot match.
+The wildcard tests existence only. Require a specific revision explicitly when the operation needs one.
+
+| Condition on an authorized edit | Result |
+|---|---|
+| Required header absent | Return 428 with instructions to obtain a tag. Prevent caching of the response. |
+| No strong tag matches | Return 412. Keep the stored state. |
+| A strong tag matches | Apply the change only if the revision still matches at the write. |
+
+**Write-time.** Include the authorized scope, editable state and expected revision in the update predicate.
+Advance the revision in the same write. Protect mutable grants under the same transaction discipline.
+On zero changed rows, resolve the result within the caller's current scope.
+Record required audit or outbox rows in the same transaction. Django `update()` skips model hooks.
+For an owner-only edit, the following predicate binds the write to the approved revision.
+
+```python
+from django.db.models import F
+
+changed = SharingPolicy.objects.filter(
+    pk=policy_id,
+    tenant_id=actor.tenant_id,
+    owner_id=actor.pk,
+    editable=True,
+    revision=expected_revision,
+).update(
+    external_sharing=validated_setting,
+    revision=F("revision") + 1,
+)
+```
+
+Test two edits from the same revision. Only one may advance it.
 
 #### Side effects and the commit boundary
 
@@ -518,6 +553,18 @@ an `if`, and a later `save()`. Register every external effect through
 `transaction.on_commit()` in the edit that introduces it. Give the
 idempotency-key shape below to any handler that a retry can reach. The retry
 arrives whether or not the handler was designed for one.
+
+**Rolled-back grants.** A database rollback leaves assigned model attributes and process caches in memory.
+Discard a rolled-back insert. For an existing row, discard the instance or reload it from the authoritative database after rollback.
+Build responses and later access decisions from committed state.
+Catch expected database errors outside the failed `atomic(using=alias)` block.
+
+**Write-time.** Register each permission cache update with `on_commit(..., using=alias)` on the database that owns the write.
+On an idle alias, autocommit can run the callback immediately. Capture immutable identifiers and a committed revision.
+Enforce revocation freshness at the decision point. A delayed callback for an older grant must never restore authority.
+Use the outbox for durable delivery.
+Check a rolled-back savepoint, a second database alias and a delayed update after revocation.
+Use `TransactionTestCase` to observe real commits. Captured callbacks alone establish registration.
 
 #### Reading code for a race
 
@@ -626,10 +673,8 @@ class IdempotencyRecord(models.Model):
 ```
 
 ```python
-# Correct: let the insert race and treat losing it as information. The inner
-# atomic() is a savepoint, so catching IntegrityError from the insert alone
-# leaves the outer transaction usable and does not swallow one raised by the
-# effect itself.
+# Correct for PostgreSQL with psycopg 3. The inner savepoint rolls back
+# before the handler checks the cause. Only the actor/key conflict is a replay.
 import hashlib
 import json
 from datetime import timedelta
@@ -654,7 +699,13 @@ def handle(actor, key, body):
                 record = IdempotencyRecord.objects.create(
                     actor=actor, key=key, request_fingerprint=digest
                 )
-        except IntegrityError:
+        except IntegrityError as exc:
+            cause = exc.__cause__
+            if (
+                getattr(cause, "sqlstate", None) != "23505"
+                or getattr(getattr(cause, "diag", None), "constraint_name", None) != "idempotency_record_actor_key_unique"
+            ):
+                raise
             try:
                 first = IdempotencyRecord.objects.get(actor=actor, key=key)
             except IdempotencyRecord.DoesNotExist:
@@ -750,8 +801,8 @@ decision.
 
 ## Regular expressions and algorithmic cost
 
-Maps to CWE-1333 (inefficient regular expression complexity), with CWE-400 and
-CWE-770 where the resource is simply unbounded. OWASP API4:2023 Unrestricted
+Use CWE-1333 for excessive regular-expression complexity. Use CWE-770 for resource allocation without a limit.
+OWASP API4:2023 Unrestricted
 Resource Consumption is the API-security mapping. The Top 10:2025 has no
 denial-of-service category. `a06-insecure-design.md`, "Algorithmic resource
 exhaustion" therefore owns the general class: which caller-controlled inputs
@@ -872,11 +923,10 @@ The mitigations follow, in the order that pays:
       constraint.
 - [ ] Value bounds are `CheckConstraint`s and interval overlaps are exclusion
       constraints, present in `Meta.constraints` and in a migration.
-      `manage.py check` on the deployment backend reports no `models.W027` or
-      `models.W036` for them, and `SILENCED_SYSTEM_CHECKS` hides neither.
-- [ ] Every write that a constraint can reject catches `IntegrityError` at that
-      write and returns 409 with no constraint name in the body. No broad
-      `except` on that path turns the loss into a silent pass.
+      Check the migrated backend and alias for the applicable W027, W036 or W047 warning.
+- [ ] The handler catches expected integrity conflicts outside the failed atomic block. Unrelated errors reach normal error handling.
+- [ ] Protected edits bind the write to the editor's revision when policy forbids stale changes.
+- [ ] Rollback cannot expose an uncommitted grant in a response, cache or later authorization decision.
 - [ ] Read-modify-write uses `F()` expressions rather than arithmetic on a
       value read into Python.
 - [ ] The code registers task dispatch and other external effects with

@@ -73,6 +73,9 @@ facts organize everything below.
 
 ## Where the object check runs, and the routes that skip it
 
+For tenant-owned parent assignments, see "Tenant agreement across foreign keys" in `data-layer-and-database.md`.
+For versioned edits, see "Conditional HTTP edits" in `a10-exceptional-conditions.md`.
+
 `GenericAPIView.get_object()` ends by calling
 `self.check_object_permissions(self.request, obj)` before returning the
 instance. That call is the **only** place DRF invokes
@@ -233,6 +236,8 @@ OWASP API5:2023, A01:2025. Severity: high to critical where the operation
 escalates privilege.
 
 ## Serializer exposure and mass assignment (API3)
+
+For quantity, scale and finite decimal limits, apply "Amount and currency binding" in `a06-insecure-design.md`.
 
 Serializers are where APIs over-share and where clients over-write. Both are
 Broken Object Property Level Authorization.
@@ -494,6 +499,8 @@ OWASP API1:2023 and API3:2023, A01:2025. Severity: medium to high depending on
 what the ordering or count discloses.
 
 ## Default auth and permission classes
+
+Check the DRF release decision in `security-hardening-libraries.md` when reviewing built-in token revocation.
 
 Set safe project defaults and override up, never down:
 

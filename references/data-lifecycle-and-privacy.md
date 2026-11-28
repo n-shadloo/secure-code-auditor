@@ -549,8 +549,7 @@ data before that data serves traffic. Give point-in-time recovery the same
 replay step. Test both directions the concrete way: erase a fixture subject,
 then restore a backup taken before the request and one taken after it. Prove
 the subject stays gone in each case.
-`data-layer-and-database.md`, "Copies of production data" owns the backup and
-point-in-time-recovery mechanism itself.
+"Copies of production data" in `data-layer-and-database.md` defines the application checks required before traffic resumes.
 
 DRF endpoints that accept an erasure request need the same treatment as any
 destructive endpoint. Authorize the subject against the requester, and

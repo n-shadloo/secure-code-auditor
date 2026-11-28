@@ -4,7 +4,7 @@ This file covers concurrency security and long-lived connection security for
 Django, DRF, and Channels. The controls in scope are sync/async boundaries,
 request-context isolation, the blocked event loop, WebSocket origin checks, and
 per-connection authentication and authorization. Maps primarily to CWE-362,
-CWE-400, CWE-488, and CWE-862. Relevant OWASP categories include A01:2025 and
+CWE-770, CWE-488 and CWE-862. Relevant OWASP categories include A01:2025 and
 API1, API4, and API5:2023.
 
 This file owns the **long-lived or concurrent connection**. That scope is the

@@ -13,7 +13,7 @@ per-request enforcement, and `api-drf-specific.md` owns serializer shape.
 `privileged-access-and-impersonation.md` owns operator privilege.
 `data-layer-and-database.md` owns database-enforced isolation as a mechanism
 under this model. Maps to OWASP A01:2025 and API1/API3/API5:2023, ASVS 5.0 V8,
-and CWE-862, CWE-863, CWE-639, CWE-269, and CWE-284.
+and CWE-862, CWE-863, CWE-639 and CWE-269.
 
 ## Contents
 - [Principle](#principle)
@@ -624,8 +624,8 @@ replica are the same shape of problem. Each is a second copy of the data with
 **its own query path**. That path does not pass through the queryset scoping,
 the permission classes, or the database policies that guard the source rows.
 Authorization was implemented once, at the table, and the copy silently
-reintroduces an unguarded door. Maps to CWE-639, CWE-284, and CWE-285;
-A01:2025 and API1:2023.
+leaves an unguarded read path. Use CWE-862 for missing authorization or CWE-863 for an incorrect access decision.
+Use CWE-639 when a caller-controlled key bypasses authorization. See A01:2025 and API1:2023.
 
 The failure has two halves and a review has to test both:
 
