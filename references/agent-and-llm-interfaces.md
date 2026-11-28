@@ -75,9 +75,8 @@ General defenses:
 - Resolve the human principal from a validated token on every invocation and
   narrow the work to that principal. Delegation can subtract authority; it
   cannot manufacture it.
-- Re-validate the token on every call rather than once per session: signature,
-  issuer, expiry, audience, and scope. Accept only tokens whose audience names
-  this server, and never forward an inbound token to a downstream service.
+- Verify the access token on every protected HTTP call using its configured issuer and token profile.
+  Check its intended resource, lifetime and scope. Obtain a separate credential for downstream calls.
 - Enumerate what a republishing layer drops. When you move an endpoint onto a
   non-HTTP transport, that move silently discards every control attached to the
   HTTP request/response cycle. The discard holds unless the republisher re-runs
@@ -117,8 +116,7 @@ for it.
 Carry one of these tokens only where the project is genuinely held to that
 framing. Such a framing is an AI-specific security review, a customer
 questionnaire built on one of these lists, or an internal standard that names
-them. The rule that `00-methodology-and-severity.md` states for ASVS applies
-here unchanged: CWE and the OWASP mapping are not optional, and this one is.
+them. Follow the CWE and OWASP reporting rules in `00-methodology-and-severity.md`. The agent-specific citation is optional.
 
 **Cite the entry token, and pin the edition on the LLM one** — `LLM03:2026`,
 `ASI03`. Below the entry token these documents are prose. They hold prevention
@@ -290,9 +288,8 @@ on the viewset that declared them. The integration decides whether that
 pipeline runs at all, and the integration in widest use disables four of them
 by default.
 
-Authenticate with a class that validates `aud` against this server's own
-identifier on every invocation. Resolve `request.user` to the invoking human
-rather than to the process credential. `get_queryset()` can then scope to the
+Verify resource binding on every protected HTTP invocation. Resolve `request.user` to the delegated human.
+The queryset can then scope to the
 intersection of the scope granted to the tool and the permissions of that user.
 Where the tool does anything irreversible, issue and consume a server-side
 confirmation token in the same change. Bind that token to the action and its
@@ -312,21 +309,17 @@ Exploitation.
 
 ## Inbound token validation and the passthrough prohibition
 
-A bearer token that an agent presents is not a session. Validate it on every
-invocation — signature, algorithm, `iss`, `exp`, and `aud` — and reject any
-token whose audience does not name this server. The MCP authorization
-specification (revision 2026-07-28, which superseded 2025-11-25 on 28 July
-2026) requires both, unchanged across the two revisions. A server accepts only
-tokens issued for itself, and it must not pass through the token it received
-from the client. Audience binding follows RFC 8707.
+For protected MCP over HTTP, verify the access token for this resource and operation on each invocation.
+Use the configured JWT or opaque-token verifier in "Validating an inbound machine token" in `service-identity-and-secrets.md`.
+Both the 2025-11-25 and 2026-07-28 authorization revisions require RFC 9728 protected-resource metadata.
+Use RFC 8707 resource binding. Return 401 for an invalid or expired credential.
+Return 403 for insufficient scope. Include the required scope and resource metadata URI in the challenge as the revision specifies.
 
-The current revision adds one duty the previous one did not place on the
-resource server. RFC 9728 protected-resource metadata is now mandatory rather
-than optional. That metadata is the document a client reads to discover the
-authorization server and the audience to ask for. Refuse a token that is
-insufficient rather than invalid with a 403. Name the required scope and the
-location of that metadata in the refusal. Scope hierarchies count when you
-decide whether a token is sufficient.
+Use the SDK's version handling. Revision 2026-07-28 identifies the protocol version on each request and supports capability discovery.
+Discovery grants no authority. For stdio, use the host's credential and process boundary.
+Define an explicit security model for any other transport.
+
+**Write-time.** Select the supported transport and revision explicitly. Authorize each protected action under the current principal.
 
 **Warning: a valid token is not evidence that a human is behind the call.** A
 token whose `sub` names a service identity has no human principal to intersect
@@ -357,28 +350,16 @@ request.session["agent_user_id"] = claims["sub"]
 billing.get("/invoices", headers={"Authorization": f"Bearer {token}"})
 ```
 
-```python
-# Correct: revalidate on every call against this server's own resource URI,
-# then obtain a distinct token for the downstream hop.
-claims = jwt.decode(
-    token,
-    key,
-    algorithms=["RS256"],
-    audience=settings.MCP_RESOURCE_URI,   # this server, per RFC 8707
-    issuer=settings.OIDC_ISSUER,          # iss and exp are verified as well
-)
-downstream = exchange_token(
-    subject_token=token, resource=settings.BILLING_RESOURCE_URI
-)
-billing.get("/invoices", headers={"Authorization": f"Bearer {downstream}"})
-```
+For example, a protected billing tool first verifies the incoming token against its own resource identifier.
+It checks the verified principal's authority to read invoices. It obtains a separate billing credential through token exchange.
+Only that credential reaches the billing service. An unavailable exchange stops the call.
 
 `a07-authentication-failures.md`, "JWT" owns algorithm pinning, key rotation,
 lifetimes, claim staleness, and revocation. `service-identity-and-secrets.md`
 owns the ordered claim-by-claim verification, JWKS caching and rotation, and
 the RFC 8693 exchange mechanics. Both apply unchanged. What is specific here is
 the audience check on every call and the passthrough prohibition. Maps to
-CWE-287, CWE-345, CWE-441; API2:2023; ASI03 Identity and Privilege Abuse; MCP01
+CWE-345 and CWE-441. See API2:2023, ASI03 Identity and Privilege Abuse, MCP01
 Token Mismanagement and Secret Exposure, MCP07 Insufficient Authentication and
 Authorization.
 
@@ -540,7 +521,7 @@ on DRF throttling is unchanged: a quota tool, not a security control. See
 
 Return HTTP 429 with `Retry-After` when a caller hits a limit. Fail closed on
 the cost check specifically: a cache outage must not silently remove a spend
-cap. Maps to CWE-770, CWE-400; API4:2023; LLM06:2026 Unbounded Consumption;
+cap. Use CWE-770 for unbounded allocation. See API4:2023, LLM06:2026 Unbounded Consumption,
 ASI08 Cascading Failures.
 
 ## Server-enforced confirmation for irreversible actions
@@ -557,19 +538,9 @@ if request.data.get("confirmed"):
     issue_refund(order)
 ```
 
-```python
-# Correct: the server issues the confirmation token, binds it to this exact
-# action and these exact parameters, and consumes it once.
-token = ConfirmationToken.objects.consume(
-    raw=request.data["confirmation_token"],
-    actor=request.user,
-    action="refund.issue",
-    parameters_digest=digest_of(order_id, amount),  # a changed amount invalidates it
-)
-if token is None:
-    raise PermissionDenied("confirmation required")
-issue_refund(order)
-```
+For a refund, the trusted approval interface displays the order, amount, currency and tenant.
+It records the authenticated approver's decision. At execution, the service verifies the record and current refund authority.
+It consumes the matching approval once. The service records the refund or its durable delivery request in the same transaction.
 
 **Warning: a digest over concatenated parameters is ambiguous.** An encoding
 that joins `order_id` and `amount` end to end gives one digest to `1` with `23`
@@ -587,6 +558,15 @@ locked read inside a transaction is the other form
 (`a10-exceptional-conditions.md`, "Races, TOCTOU, and adversarial
 sequencing"). A check that reads the token and then
 deletes it runs the irreversible action twice.
+
+Only a separately authenticated human with the required role may approve the action.
+Record the approver, delegated principal, tenant, resource, qualified action, canonical parameter digest, expiry and state.
+Protect the record from agent writes. Present the exact action and parameters in the trusted approval interface.
+A material change requires fresh approval. Recheck current permissions and business conditions at execution.
+Refuse rejected, expired and canceled approvals. Define how to reconcile an interruption between consumption and the effect.
+
+**Write-time.** Provide a read-only preview and a cancellation path. Use a restricted execution identity.
+Test a harmless action with an authorized approver, a canceled approval and a permission revoked after approval.
 
 The token is short-lived, single-use, bound to the action and its parameters,
 and stored as a digest like any other credential
@@ -677,13 +657,9 @@ backend finding:
       identity, with no actor chain back to a person, is refused.
 - [ ] The scope check requires exact membership in the granted set. No prefix
       match, and no wildcard, stands in for it.
-- [ ] The server validates inbound tokens on every invocation for signature,
-      issuer, expiry, audience, and scope. The audience check names this
-      server's own resource identifier. No inbound token reaches a downstream
-      service.
-- [ ] The server publishes RFC 9728 protected-resource metadata. A 403 refuses
-      a token that is insufficient rather than invalid, and names the required
-      scope and that metadata location.
+- [ ] Protected HTTP calls validate tokens under the configured representation and issuer.
+      Each call checks the intended resource and scope. Each downstream resource receives its own credential.
+- [ ] The HTTP OAuth server publishes RFC 9728 metadata and distinguishes invalid credentials from insufficient scope.
 - [ ] The tool path explicitly re-applies every control the equivalent HTTP
       endpoint carried. The enumeration ran against the republishing layer's
       source rather than its documentation.
@@ -695,9 +671,8 @@ backend finding:
       No entry on that list names a host where a third party can publish.
 - [ ] Cost, spend, and concurrency caps exist per agent identity alongside
       request-rate limits, and the cost check fails closed.
-- [ ] Irreversible actions require a server-issued, single-use confirmation
-      token bound to the action and its parameters. The server trusts no
-      client-supplied confirmation flag.
+- [ ] A separately authenticated human approves the exact action in a trusted interface.
+      Single-use consumption rechecks current authority and rejects expired or canceled decisions.
 - [ ] The parameter digest reads a canonical encoding with separated fields,
       and it covers every parameter that changes the outcome. One caller wins
       the consume when two calls present one token together.

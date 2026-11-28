@@ -13,7 +13,7 @@ It covers a downstream credential obtained without a forward of the inbound
 one. It covers where secrets live and how they reach the process, the rotation
 of Django's `SECRET_KEY`, and the ordered response to a leak.
 
-Maps primarily to CWE-287, CWE-290, CWE-306, CWE-345, CWE-347, CWE-441,
+Maps primarily to CWE-290, CWE-306, CWE-345, CWE-347, CWE-441,
 CWE-522, CWE-613, CWE-798, and CWE-918. Relevant OWASP categories include
 A02:2025, A04:2025, and A07:2025, and API2:2023 and API8:2023.
 
@@ -125,6 +125,21 @@ Review notes:
 
 ### Principle layer
 
+Select the access-token representation from trusted issuer configuration.
+For an RFC 9068 JWT, require the protected `typ` value `at+jwt` or `application/at+jwt`.
+Reject ID tokens at the resource server. Follow the configured profile for other issuers.
+
+For an opaque token, use the configured issuer's authenticated introspection endpoint over verified TLS.
+RFC 7662 requires a boolean `active` response member. Require `active: true`.
+Establish the intended resource, subject, scope and validity through the issuer's documented contract.
+Deny access when verification fails or required evidence is missing.
+Bound positive caching by remaining validity and the revocation freshness requirement.
+Skip caching if each decision requires current issuer state. Keep credentials and introspection responses out of logs.
+
+**Write-time.** Use one trusted verifier for the configured issuer and profile.
+Pass only the verified principal and authorization context to permission checks.
+For signed JWTs, apply the following checks.
+
 A signed token is trustworthy only for the issuer, audience, time window, and
 purpose it was minted for. Signature validity is necessary, and nowhere near
 sufficient. Verify in this order, because each check gates the next. Fail
@@ -209,8 +224,8 @@ Review notes:
 - Test with a token minted for a sibling service behind the same issuer. That
   is the case an audience check exists for. It is also the case a test suite
   built only from valid and expired tokens never covers.
-- Require `PyJWT>=2.13.0` for any service in the resource-server role; see
-  `security-hardening-libraries.md`, "Service identity and secrets".
+- For third-party JWTs verified with PyJWT, apply the dated package decision in
+  "Service identity and secrets" in `security-hardening-libraries.md`.
 - On a gRPC surface these are the same two checks in a different form. The
   token arrives in call metadata rather than in a header. Mutual TLS is
   configured on the server credentials, rather than terminated at a proxy.
@@ -500,10 +515,8 @@ owns what the exchange must actually do, under RFC 8693:
   the audit trail. See `privileged-access-and-impersonation.md`;
 - `resource` (RFC 8707), `audience`, `scope`, and `requested_token_type`
   narrow the result to one downstream. That narrow result is the entire point;
-- the token service verifies the incoming token's signature and expiry
-  *before* the exchange. It checks that a `may_act` claim authorizes any
-  actor, and it downscopes only. An exchange that can widen authority is an
-  escalation primitive.
+- the token service verifies the subject token under its configured profile before exchange.
+  It checks the actor's authority and issues only the permitted downstream scopes.
 
 Review notes:
 
@@ -775,12 +788,9 @@ backend finding:
 - [ ] Short-lived platform or client-credentials tokens are used where the
       runtime supports them. Any static key is a documented, scoped, rotatable
       exception rather than a default.
-- [ ] Every inbound token is verified with an algorithm pinned in
-      configuration, never one taken from the token header.
-- [ ] `iss` and `aud` are validated by exact match, and `aud` against this
-      service's own identifier. Verification fails closed on a missing claim,
-      rather than skips the check.
-- [ ] `exp` and `nbf` are enforced with minimal clock skew.
+- [ ] Each JWT uses a configured algorithm, issuer, intended audience and required expiry.
+      Verify time claims, including `nbf` when present, with bounded clock skew.
+- [ ] Opaque tokens use the trusted issuer's verification contract. Positive cache entries meet the revocation freshness limit.
 - [ ] The key-set URI comes from configuration and uses `https`. Nothing
       derives it from the token, from the `iss` claim, or from a fetch at
       request time.
@@ -819,7 +829,7 @@ backend finding:
       per request. `cache_keys` is left off, unless somebody has reasoned its
       unbounded key lifetime through. A `timeout` is passed, rather than left
       at the 30-second default.
-- [ ] `PyJWT>=2.13.0` where the application validates third-party tokens.
+- [ ] The selected JWT verifier meets the applicable advisory and compatibility requirements.
 - [ ] A trusted-proxy check guards any client-certificate header. The code
       indexes the header, rather than reads it with `.get()` and a default.
 - [ ] `SECRET_KEY` is read from an injected secret with `os.environ[...]`.

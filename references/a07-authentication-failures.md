@@ -303,13 +303,9 @@ The rest of the section, in its own grammar:
   be imposed, a point section 3.1.1.1 repeats;
 - subscribers SHALL NOT be required to change passwords periodically, but a
   change SHALL be forced on evidence that the authenticator is compromised;
-- on every request to establish or change a password, the prospective secret
-  SHALL be compared against a blocklist of known commonly used, expected, or
-  compromised values. The **entire** password is compared rather than
-  substrings. The list is expected to draw on previous breach corpuses,
-  dictionary words, and context-specific words such as the name of the service
-  and the username. A password found on it SHALL be rejected and the reason
-  SHALL be given;
+- compare the entire proposed password against a blocklist at establishment and change.
+  Include common, predictable and compromised passwords. Reject a match. Explain the reason.
+  Breach data, dictionary entries and service-specific terms are possible sources.
 - password managers SHALL be allowed and the paste function SHOULD be
   permitted;
 - a password hint reachable by an unauthenticated claimant SHALL NOT be stored.
@@ -317,6 +313,10 @@ The rest of the section, in its own grammar:
   choosing a password; and
 - failed-attempt rate limiting SHALL be implemented — the control this file
   covers under "Brute force and enumeration".
+- NIST recommends accepting printable ASCII, spaces and Unicode.
+  For Unicode passwords, count each code point as one character. NIST recommends NFC before hashing.
+  Define the representation used for validation, creation, change and verification.
+  Preserve case and spaces. Plan a compatible transition before changing how existing passwords are verified.
 
 Storage is a separate requirement, met elsewhere. The password is salted and
 hashed with a salt of at least 32 bits. `a04-cryptographic-failures.md` owns
@@ -324,18 +324,16 @@ the hashing family and its parameters.
 
 ### Django & DRF implementation layer
 
-`AUTH_PASSWORD_VALIDATORS` ships four validators. A map of them onto the
-requirements above locates the one gap that matters:
+Check the configured validators against the service's password policy.
 
 - `MinimumLengthValidator` defaults to `min_length=8`. Raise it to 15 wherever
   the password is a single factor. Eight is defensible only where the flow
   genuinely enforces a second factor for every account that can reach it. That
   is a claim about the whole login path, rather than about this setting.
-- `CommonPasswordValidator` lowercases the candidate and checks it against a
-  list of 20,000 common passwords. That is a blocklist in form, but it is
-  nowhere near breach scale. It is the requirement projects most often believe
-  they have already satisfied. Its `password_list_path` option takes a custom
-  file of one lowercase password per line.
+- `CommonPasswordValidator` checks a bundled list of common whole passwords.
+  Its `password_list_path` accepts a maintained file with one lowercase entry per line.
+  Evaluate coverage, update frequency and the permitted number of failed attempts.
+  NIST specifies neither a minimum entry count nor an external service.
 - `UserAttributeSimilarityValidator` covers the context-specific-words clause
   for the user's own attributes.
 - `NumericPasswordValidator` rejects an all-numeric password.
@@ -374,18 +372,13 @@ session and token invalidation is the one a change already performs. A flag
 that only a login template reads is not the control, because an API client
 renders no template and its token stands.
 
-The one requirement no built-in meets is **breached-corpus screening**, and no
-package currently clears the gate to provide it.
-`pwned-passwords-django==5.2.0` (6 Apr 2025, re-checked 9 Aug 2026) declares
-Django 4.2, 5.1, and 5.2, with no Django 6 line at all, on a single
-maintainer. Own the check instead.
+Use a maintained local whole-password blocklist by default. Assign an owner to update it.
+A product can also screen against a breach corpus if its privacy and availability policies permit the lookup.
+The library index records the assessment of `pwned-passwords-django`.
 
 ```python
-# Wrong: the floor is Django's default of eight and the only blocklist is the
-# 20,000-entry common-password list, so a nine-character password sitting in
-# last year's breach corpus is accepted. The two additions make it worse
-# rather than better -- a character-class rule and an expiry job are both
-# SHALL NOTs, and both push users toward predictable mutations of one secret.
+# Wrong: the single-factor minimum is eight. The policy also requires mixed
+# character classes and periodic password changes.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
@@ -395,11 +388,8 @@ PASSWORD_EXPIRY_DAYS = 90
 ```
 
 ```python
-# Correct: 15 for a single factor, the built-ins that map to real
-# requirements kept, and a breach-corpus check that no built-in provides. The
-# range query sends the first five hex characters of the SHA-1 digest and
-# never the password or the full digest, so the candidate never leaves the
-# process.
+# Correct: optional external screening in addition to a maintained local blocklist.
+# The range query discloses five hexadecimal characters of the digest.
 
 # myproject/validators.py
 import hashlib
@@ -475,7 +465,10 @@ AUTH_PASSWORD_VALIDATORS = [
         ".MinimumLengthValidator",
         "OPTIONS": {"min_length": 15},
     },
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+        "OPTIONS": {"password_list_path": BASE_DIR / "password-blocklist.txt"},
+    },
     {"NAME": "myproject.validators.BreachedPasswordValidator"},
 ]
 ```
@@ -492,31 +485,17 @@ The fail-open branch is a decision and not a default. A closed failure is the
 stronger posture, and the right one for a high-assurance product. It also
 denies every password change during an outage nobody in the project controls.
 
-Alert on that branch, whichever way the product decided. A log line that
-nobody reads cannot be told apart from a working control. The branch is also
-reachable on purpose. An attacker who blocks the egress path turns the
-screening off for every account, and sees no failure. An attacker who gets
-this application's own address throttled at the third party does the same.
-This is the one SHALL-level check that no built-in provides, so its silent
-absence is the finding.
-SHA-1 appears here as a lookup key for the range API and nowhere else. Storage
-remains whatever `PASSWORD_HASHERS` selects.
+Alert on a screening outage. If required screening is unavailable, use a maintained offline list or defer the password change.
+The example permits a failed supplementary lookup. That policy requires an effective local blocklist.
+SHA-1 serves only as the range lookup key. Password storage uses `PASSWORD_HASHERS`.
 
-An outbound call is unacceptable in some deployments. Those are an air-gapped
-deployment, a privacy review that will not clear it, or a flow that cannot take
-the latency. The offline alternative there is `CommonPasswordValidator` pointed
-at a much larger local list through `password_list_path`. It needs no network,
-and it discloses nothing. The trade is that somebody has to obtain the file and
-review its license. That person also has to ship it with the image, and refresh
-it on a schedule they own. A list nobody refreshed is the failure it was added
-to prevent.
+For a local list, review its source and license. Ship the file with the application.
+Assign an owner and an update interval. Test a known entry after each update.
 
-**Write-time.** When you generate `AUTH_PASSWORD_VALIDATORS`, or any flow that
-sets or changes a password, put `min_length` at 15. The exception is a flow
-that enforces a second factor for every account that can reach it. Add the
-breach-screening validator in the same edit. A project that ships the four
-defaults has met the blocklist requirement in form only, and nothing later
-prompts a review.
+**Write-time.** Set the single-factor minimum to 15 characters.
+Use the eight-character exception only when every applicable login path requires MFA.
+Apply whole-password screening through `validate_password(password, user=user)` on every custom password establishment path.
+Test Unicode creation and verification with the same representation. Preserve access to existing hashes during a representation change.
 
 Do not generate a character-class rule or a password-expiry job, even when the
 ticket asks for one. Both are SHALL NOTs under SP 800-63B-4, and teams add
@@ -908,14 +887,13 @@ such a purpose. Consume that row atomically (`a10-exceptional-conditions.md`,
 
 ## MFA
 
-- Prefer a phishing-resistant factor where the application supports one.
-  Otherwise TOTP is stronger than SMS. Recovery codes are credentials.
-  Generate them with a CSPRNG, display each one once, store only hashes,
-  rate-limit the checks, and rotate them after use.
-- Give each recovery code at least 128 bits of entropy, or hash it with the
-  password hasher. "Store only hashes" is not the whole rule. A short code
-  under a fast digest is exhaustible from one database copy. The rate limit on
-  the endpoint does not reach a search that never calls the endpoint.
+- Prefer phishing-resistant authentication. Prefer TOTP over SMS when phishing-resistant methods are unavailable.
+  Treat saved account recovery codes as offline credentials. Display each saved code once.
+  NIST SP 800-63B-4 section 4.2.1.1 requires at least 64 random bits from an approved generator.
+  For new designs, prefer 128 random bits where usable. Store only a verifier hash. Rate-limit verification.
+  Invalidate a used code. Issue a replacement. Notify the account holder of recovery and code replacement.
+  Issued recovery codes, recovery contacts and repeated identity proofing have different binding and delivery requirements.
+  Keep codes out of logs and HTTP caches.
 - **Encrypt the TOTP shared secret at rest.** A seed is a standing credential
   rather than a verifier, so a hash cannot stand in for it.
   `django-otp==1.7.0` stores `TOTPDevice.key` as a hex `CharField`, which every
@@ -930,13 +908,18 @@ such a purpose. Consume that row atomically (`a10-exceptional-conditions.md`,
   flow.
 - Prevent replay. Rate-limit the attempts. Define the clock-skew tolerance
   narrowly. Audit the factor lifecycle events, and do not log a secret.
-- `django-otp==1.7.0` passes the current gate and supports Django 6.0.
+- The library index owns the django-otp version decision. Recheck seed storage on the installed version.
+  When a factor becomes unconfirmed or disabled, invalidate or recalculate the assurance of affected sessions.
   `django-two-factor-auth==1.18.1` is conditional for a compatible Django 5.2
   project, and you must re-vet it before Django 6 adoption. Re-confirmed on 9
   Aug 2026: the shipped artifact declares Django 4.2 through 5.2, and no
   Django 6 line. Its development branch reads ahead of that. Pin the
   disposition to what the release declares, rather than to what the repository
   says, and check again when the next version ships.
+
+**Write-time.** Consume a saved code once in an atomic transition. See `a10-exceptional-conditions.md`.
+Set session assurance from the recovery method and required factor policy.
+Record recovery and factor changes without credentials under `a09-logging-and-alerting.md`.
 
 ## OAuth2, OIDC, and social login
 
@@ -967,17 +950,14 @@ access token is not proof of OIDC identity. For every login transaction:
    provider-specific, proven verified-email policy that handles collisions
    safely.
 
-Requirements 2, 5, and 6 are together the defense against the **mix-up
-attack**, which is the name the advisories use for it. Where a client supports
-more than one provider, an attacker can influence which provider a login
-started with. That attacker then induces the client to send an authorization
-code to the wrong token endpoint. The attacker can also induce it to accept an
-assertion from one issuer as though it came from the intended one.
+For a multi-issuer client, store the expected issuer and trusted endpoints with the initiating transaction.
+Compare the RFC 9207 response parameter `iss` with the expected issuer before code exchange or error processing.
+If issuer identification is unavailable, use separately registered issuer-specific redirect URIs as specified in RFC 9700 section 4.4.2.2.
+Reject a response received at the wrong registered URI for that transaction.
+After exchange, verify the ID token independently, including its issuer, audience and nonce.
 
-A binding of the authorization response to the issuer that produced it is what
-closes the attack. That binding is `state` bound to the provider, and the code
-exchanged only at that provider's token endpoint. It also carries an exact
-issuer check on the ID token. Each of the three is already required above.
+**Write-time.** Use a maintained client that implements the selected response binding.
+Resolve provider authority from trusted transaction state. Reject missing or inconsistent issuer evidence.
 
 Keep provider client secrets, signing keys, authorization codes, and tokens
 out of source and logs. Request minimal scopes. Store a refresh or access
@@ -1001,9 +981,9 @@ Test swapped-provider, state replay, nonce replay, redirect confusion, wrong
 issuer, wrong audience, expired token, unverified email, duplicate email, and
 account-linking takeover.
 
-**django-allauth.** `django-allauth==65.19.0` passes the gate. Require
-`>=65.16.1` on its current line. Preserve these fail-closed defaults, and
-enable PKCE in each OAuth and OIDC provider configuration that supports it:
+**django-allauth.** See `security-hardening-libraries.md` for the dated package decision.
+Review enabled providers, headless sessions, reauthentication and revocation after an upgrade.
+Enable PKCE for each provider that supports it. Keep email authentication and automatic account linking disabled by default.
 
 ```python
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
@@ -1017,6 +997,14 @@ convenience. Use a reviewed adapter for provider-specific verified-email
 semantics, and for an explicit link. Protect provider secrets stored in
 `SocialApp` as production secrets. Use the provider's stable subject as
 identity, not a display claim or an email claim.
+
+For a provider identifier migration, obtain an approved mapping from stable external identities to existing local accounts.
+Verify each mapping before enabling the new identifiers. Keep automatic email linking disabled without a reviewed provider-specific policy.
+For an allauth identity provider, keep client metadata discovery and dynamic registration disabled unless required.
+With 65.23.0, restrict metadata hosts with `IDP_OIDC_CIMD_ALLOWED_HOSTS`.
+Review `IDP_OIDC_CIMD_DEFAULT_SCOPES`, `IDP_OIDC_DCR_DEFAULT_SCOPES` and `IDP_OIDC_DEFAULT_SCOPES` against the application's permission policy.
+
+**Write-time.** Require sufficient reauthentication for linking, recovery and changes to authenticators.
 
 **dj-rest-auth.** `dj-rest-auth==7.2.0` is acceptable as a DRF-facing wrapper
 only where the underlying allauth adapter and provider settings satisfy this
@@ -1092,6 +1080,15 @@ version, because neither is a Django package, so they are version floors to
 confirm rather than gate entries. Check that the user-verification requirement
 matches the assurance the flow claims. Check that the server verifies the
 registration and authentication responses, rather than trusts them.
+
+W3C published WebAuthn Level 3 as a Recommendation on 25 Aug 2026.
+Under NIST SP 800-63B-4, a syncable credential can support AAL2 when all applicable requirements hold.
+AAL3 requires phishing resistance, two factors and a hardware-protected, non-exportable authentication key.
+A syncable key cannot meet that requirement. Record the verified properties for the protected action.
+For public services, accept suitable authenticators without attestation when policy permits them.
+
+**Write-time.** Configure the library to verify user presence, required user verification, origin and relying-party binding.
+Track the resulting assurance separately from login state. Reassess it after factor enrollment, removal and recovery.
 
 ## REMOTE_USER and header authentication
 
@@ -1206,8 +1203,7 @@ controls where signed webhooks are in scope.
       inactive, suspended, wrong-tenant, or otherwise ineligible principal.
 - [ ] The password validators set a 15-character floor wherever the password
       is a single factor. They impose no composition rule and no periodic
-      expiry. They screen the candidate against a breach corpus, rather than
-      against the 20,000-entry common-password list alone.
+      expiry. Check whole-password coverage and freshness against the failed-attempt policy.
 - [ ] The user model normalizes its identifier once, on every write path, and
       through the same function on the read path. The database enforces
       uniqueness over the value the login comparison reads, rather than over
@@ -1244,7 +1240,7 @@ controls where signed webhooks are in scope.
       password hash on a lookup miss.
 - [ ] OAuth and OIDC use code plus PKCE, exact redirects, and a bound one-time
       state and nonce. They use full ID-token validation, stable
-      `(issuer, sub)` identity, and safe linking.
+      `(issuer, sub)` identity and deliberate linking. Multi-issuer clients verify the response issuer before exchange.
 - [ ] The allauth, dj-rest-auth, OAuth Toolkit, and social-auth settings,
       adapters, and pipelines preserve the controls above. mozilla-django-oidc
       is rejected or explicitly hardened.
