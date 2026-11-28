@@ -26,8 +26,8 @@ time, and points a reviewer straight at the parts that matter.
 It's organized on the OWASP Top 10 (2025) as a spine. Each category has two
 layers: a short, stack-agnostic explanation of the vulnerability and its defense,
 then a deep Django/DRF section with the actual settings, code, and gotchas.
-Findings always carry a CWE and an OWASP mapping; where a project is genuinely
-held to OWASP ASVS 5.0, they can carry an ASVS chapter as well. The methodology
+Findings include an OWASP category. Record the specific CWE when evidence supports it, or explain the uncertainty.
+For projects that use ASVS, cite the applicable chapter or verified requirement. The methodology
 file maps all seventeen ASVS chapters onto the reference files, and says plainly
 which two are permanent non-goals for a backend skill, where the coverage is
 only partial, and where this skill covers ground ASVS scopes out entirely. ASVS
@@ -71,10 +71,7 @@ sweep onto the OWASP Web Security Testing Guide, section by section, and says
 which of the guide's twelve web-application sections this skill covers and
 which it declares non-goals: the client-side chapter, the reconnaissance tests,
 and everything that needs a proxy or a live target, since this skill reads
-source rather than exercising a deployment. The mapping stops at section
-granularity because the guide's own referencing guidance says its test
-identifiers change between versions — the same reason the ASVS mapping cites
-chapters rather than requirement numbers.
+source. WSTG citations identify the versioned section. A requirement-level ASVS citation also identifies the exact release.
 
 Every control is written twice, in two grammars: a review form that says what
 to flag in code that exists, and a write-time form that says what to write
@@ -157,21 +154,11 @@ rule for generating that code.
   interpreter is a spreadsheet program on the reader's machine, and the
   duplicated request parameter that a check and a use read differently because
   one calls `getlist` and the other subscripts the `QueryDict`.
-- Authentication: password policy stated as the standard actually states it —
-  fifteen characters where the password is a single factor, no composition
-  rule, no expiry job, and a blocklist that reaches a breach corpus rather
-  than the twenty thousand entries Django ships — with the screening validator
-  written out because no maintained package currently clears the gate to
-  provide it; the user model read as an identity contract, where the
-  identifier field, the normalization applied before storage, and the
-  collation the database compares under all have to agree before two rows
-  are one person, and where `is_active` is a constant `True` on a model that
-  never declared it; sessions, with the engine choice that decides whether
-  one can be revoked at all and the three calls that rotate one; JWT,
-  OAuth2/OIDC and social login including the mix-up attack under the name
-  the advisories use, API keys, brute-force resistance, MFA, passkey and
-  WebAuthn configuration on a framework that ships no native support for
-  either, password reset, and enumeration resistance.
+- Authentication covers the 15-character minimum for passwords used alone, whole-password blocklists, Unicode handling and optional breach screening.
+  The user model defines the identity contract. Match the identifier, normalization and database collation.
+  Check the default value of `is_active` on custom models.
+  Review session rotation and revocation, JWT, multi-issuer OAuth callbacks, API keys and account recovery.
+  Verify the assurance level of each MFA and passkey flow.
 - API/DRF: where the framework runs an object check and every route that skips
   it (`@action(detail=True)`, plain `APIView`, overridden `get_object`, bulk),
   function-level authorization on viewset actions, serializer over-exposure and
@@ -345,12 +332,9 @@ rule for generating that code.
   audit can actually read and the registry, deploy, and runner state it has to
   ask an operator about.
 
-Version baseline is kept current (Django 6.1, 6.0.8, and 5.2.17 LTS; DRF
-3.18.0; Channels 4.3.2; django-allauth 65.19.0; dj-rest-auth 7.2.0;
-django-oauth-toolkit 3.4.0; social-auth-app-django 6.0.1, as of 9 Aug 2026).
-Compatibility is checked per package: SimpleJWT 5.5.1 and several optional
-auth/CSP helpers remain conditional on Django 5.2, and projects on end-of-life
-Django are flagged.
+The framework and runtime support dates are in `references/a03-software-supply-chain.md`.
+The November 2026 package checks cover DRF, django-allauth and django-otp.
+See `references/security-hardening-libraries.md` for the dates and scope of each check.
 
 ## Install
 
@@ -434,11 +418,9 @@ Review an existing codebase — ask for a security review, or point it at code:
 Review this Django app for security issues before we ship.
 ```
 
-You'll get findings ordered by severity, each with a location, a CWE and OWASP
-mapping, the concrete problem, the shortest source-to-sink path the finding was
-actually confirmed on together with the protection that failed, the impact, and
-a fix — and at the end an explicit account of what was examined and what was
-not, so a quiet report is distinguishable from a clean one. Nothing reaches
+Findings appear in severity order. Each gives the location, OWASP category, CWE assessment, impact and fix.
+The evidence identifies the source, the sink and the failed protection. The coverage ledger lists examined and unexamined surfaces.
+Nothing reaches
 that list until it has discharged the verification gate, so a keyword that
 turned out to be the framework working correctly is dropped rather than
 reported with a hedge. For fast triage there are
