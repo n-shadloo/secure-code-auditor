@@ -956,6 +956,8 @@ specific to webhook delivery:
 
 ## Pipeline and artifact integrity
 
+For PEP 740 evidence on an installed Python distribution, see "Trust and provenance" in `a03-software-supply-chain.md`.
+
 Maps to CWE-494 (Download of Code Without Integrity Check) and CWE-829.
 `a03-software-supply-chain.md` owns which dependencies you are entitled to
 install, and how the project pins and scans them. This section owns the

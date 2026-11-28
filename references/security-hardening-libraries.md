@@ -1,22 +1,11 @@
 # Security-hardening libraries — vetted decisions
 
-This is a dated decision index, not an install-all list. It is current as of
-**9 Aug 2026** for the repository baseline (Django 6.1, 6.0.8, and 5.2.17 LTS,
-with DRF 3.18.0). Re-run the A03 dependency gate for the project's actual
-Python and Django versions. Re-run it also whenever maintenance, advisories, or
-compatibility change.
+The last index-wide check of package versions and classifiers was on **9 Aug 2026**.
+Use the entry date for later checks. A package update does not change the dates on other entries.
+See `a03-software-supply-chain.md` for supported framework and runtime versions.
 
-**How this file is dated.** One index date in the header governs every version
-and classifier claim below. An entry or section states its own date only where
-somebody checked something on a different day. Every package version and
-classifier in this file was re-checked against PyPI on the index date. The
-behavioral notes carry a separate date, deliberately. What a package ships,
-what its defaults are, and what its own source does were not re-read on that
-date. They therefore keep the date at the head of their section.
-
-Hold that split on the next sweep. A version is one page away and cheap to
-re-check, and a default is neither. A collapse of the two would date a claim
-nobody verified.
+**How this file is dated.** Identify the evidence for each dated claim.
+Release notes describe changes. Package metadata declares compatibility. Shipped code establishes implementation behavior for the version examined.
 
 The two clocks can cross, and that case needs a rule. A row's version date
 can be later than the date at the head of its section. The version is then
@@ -34,7 +23,7 @@ supported line at all is a different matter, and this file names each one where
 it appears.
 
 This file owns the **disposition of a named package**: its tier, its
-minimum-safe floor, and the vetting fields behind both. Each one carries the
+advisory-specific fixed versions, and the vetting fields behind each decision.
 date somebody checked it. It does not own the gate that produces a disposition.
 `a03-software-supply-chain.md` owns dependency vetting, pinning and hashing,
 advisory scanning, and SBOM as a method, and this file is that method's
@@ -67,11 +56,13 @@ tiered here.
 
 Before you recommend a dependency, record eight facts. Record the control and
 the built-in alternative, the maintenance and latest-release signal, and the
-known advisories with the minimum safe version. Record the Python, Django, and
+known advisories with their first fixed versions. Record the Python, Django, and
 runtime compatibility, the license, the security-sensitive defaults, the
 operational and transitive cost, and an exit plan. Classify it as
 **recommend**, **conditional**, **existing-install audit only**, or **reject
-for new use**. Advisory scanning alone is not vetting.
+for new use**. Record the first fixed version for each applicable advisory and release line.
+If the affected range is unknown, record the vendor's recommendation and the gap.
+For distribution attestations, see "Trust and provenance" in `a03-software-supply-chain.md`.
 
 **How to read a floor here.** A floor binds the project's own requirements,
 and not the integration that installs the distribution. An integration can
@@ -94,10 +85,10 @@ the control for it.
 | CORS | `django-cors-headers==4.9.0` | **Recommend.** MIT; maintained; Django 6.0 supported. Explicit origin allowlists; no credentialed wildcard/reflection. |
 | CSP | Django 6 built-in CSP | **Recommend built-in.** Avoids an extra dependency. For supported pre-6.0 projects only, `django-csp==4.0` is **conditional** through Django 5.2. |
 | Login lockout/monitoring | `django-axes==8.3.1` | **Recommend.** MIT/Jazzband; maintained; Django 6.0 supported. Correct trusted-proxy/client-IP handling first; avoid permanent attacker-triggered lockout. |
-| TOTP/MFA primitives | `django-otp==1.7.0` | **Recommend.** Maintained; Django 6.0 compatible. Enrollment/removal/recovery still need re-authentication and audit controls. |
+| TOTP/MFA primitives | `django-otp==1.7.5` (16 Oct 2026) | **Conditional.** The changelog records session revocation for unconfirmed devices. Check the project's Django and Python combination. Verify seed storage separately. Release checked on 28 Nov 2026. |
 | MFA workflow | `django-two-factor-auth==1.18.1` (27 Sep 2025; re-checked 9 Aug 2026) | **Conditional** for compatible Django 5.2 projects; not advertised for Django 6. Re-checked because the project's development branch reads ahead of its release, which is the kind of thing that gets a tier re-proposed: the shipped artifact declares Django 4.2 through 5.2 and no 6.0, so the disposition is unchanged and stays pinned to what the release declares rather than to what the repository says. Re-vet at the next version. |
 | JWT | SimpleJWT `5.5.1` (21 Jul 2025; re-checked 9 Aug 2026) | **Conditional** for supported Django 5.2 projects; not advertised for Django 6 — the published classifiers stop at Django 5.2, confirmed on re-check. Two releases in the eighteen months to that date is a slowing cadence rather than an advisory, and none is outstanding. Minimum `5.5.1` includes the CVE-2024-22513 fix. Configure algorithm/issuer/audience/lifetimes/rotation/denylisting. Two defaults decide the rest. `SIGNING_KEY` defaults to Django's `SECRET_KEY`, so a `SECRET_KEY` leak becomes API token forgery, and a `SECRET_KEY` rotation invalidates every issued token at once. Set an independent key, exactly as the `django-ninja-jwt` row below requires. Denylisting also stays inert until `rest_framework_simplejwt.token_blacklist` is in `INSTALLED_APPS` and its migrations are applied. The settings alone revoke nothing. Prove the revocation path with a test that rejects a denylisted refresh token. |
-| Social/OIDC client | `django-allauth==65.19.0` (6 Aug 2026) | **Recommend; require >=65.16.1.** MIT; Python >=3.10; declares Django 4.2 through 6.1, which makes it one of the few entries here already carrying the new line. Keep automatic email auth/connection and login-on-GET off; enable PKCE per provider; avoid token storage unless needed. |
+| Social/OIDC client | `django-allauth==65.23.0` (25 Nov 2026) | **Recommend on a compatible stack.** MIT. Requires Python 3.11 or later. Declares Django 6.1 support. Check provider linking, MFA, headless sessions and IdP scopes for enabled features. The socialaccount and idp-oidc extras require OAuthLib 4.0.0 or later. Version 65.23.0 fixes CVE-2026-137993. This advisory affects versions 65.17.0 through 65.22.x in `truncate_ip()`. Release notes and metadata checked on 28 Nov 2026. |
 | REST auth wrapper | `dj-rest-auth==7.2.0` | **Recommend only with reviewed allauth/provider settings.** MIT; Python >=3.10. Prefer code flow/fixed callback and audit which token artifact each endpoint accepts. |
 | OAuth/OIDC provider | `django-oauth-toolkit==3.4.0` (23 Jul 2026) | **Recommend; require `>=3.4.0`.** BSD; Python >=3.10; declares Django 4.2 through 6.0. The floor is not a formality: 3.4.0 is a security release, and below it an unauthenticated open redirect is reachable from the authorization endpoint with `prompt=none`, HS256 ID tokens are signed with the hashed rather than the plaintext client secret, cleartext tokens and authorization codes are rendered in the Django admin, client secrets reach debug logs, device-flow `user_code` values are not drawn from a CSPRNG, and redirect-URI matching deviates from RFC 9700 in four ways that accept unregistered query parameters, path segments, credentials, and fragments. An install on 3.3.0 or earlier is a finding on its own weight. Keep PKCE required, exact redirects, narrow scopes, hashed client secrets; OIDC is opt-in. Older installs require `oauthlib>=3.2.2`. |
 | Alternate social-auth client | `social-auth-app-django==6.0.1` (24 Jul 2026) | **Recommend; require >=5.6.0.** BSD-3-Clause; declares Django 5.2 and 6.0. Review pipeline/state/redirects; never add `associate_by_email` without a proven provider-specific verified-email policy. |
@@ -208,11 +199,9 @@ already installed.
 | `mcp-django==0.14.0` (23 Jul 2026) | **Reject for production.** Offers management-command and stateful shell access, which is arbitrary code execution by design. Active maintenance and a Django 6.0 classifier do not move this one: the disposition is about what the package exposes, not how well it is kept. Development tooling only; treat any production install as a Critical finding. |
 | `mcp` (Python SDK) | **Infrastructure, not a recommendation target.** 2.0.0 shipped 28 Jul 2026 for the stateless 2026-07-28 specification revision, which is final rather than the draft it was taken for, so a bare `pip install mcp` now resolves to the 2.x line and 1.x is on security fixes only. Pin `mcp>=1.28,<2` until the migration is a deliberate one and re-vet at that point; 2026-07-28 is the audit baseline. |
 
-The MCP authorization requirements themselves are properties of the
-specification rather than of any transport package, and none of the three
-entries above implements them. Those requirements are OAuth 2.1, RFC 9728
-protected-resource metadata, RFC 8707 audience-bound tokens, and the
-prohibition on token passthrough. One package now implements part of it.
+For protected HTTP, apply the authorization rules of the supported MCP revision.
+See "Inbound token validation and the passthrough prohibition" in `agent-and-llm-interfaces.md`.
+Review the authorization server separately.
 `django-oauth-toolkit` 3.4.0 added first-class MCP authorization-server
 support, with RFC 9728 protected-resource metadata, RFC 8707 resource
 indicators, and RFC 7591/7592 dynamic client registration.
@@ -243,7 +232,7 @@ That side is workload identity, a service mesh, and a secret manager.
 
 | Concern | Choice and version | Disposition and review notes |
 |---|---|---|
-| Validating third-party JWTs | `PyJWT==2.13.0` (21 May 2026) | **Recommend; require `>=2.13.0`** wherever the application is a resource server. MIT; maintained by the original author; Python >=3.9; pure Python, with no transitive cost for HMAC. Asymmetric algorithms need the `PyJWT[crypto]` extra, which installs `cryptography`; a bare install verifies HMAC only. 2.13.0 is a security release carrying five fixes: a JWK JSON document accepted as a raw HMAC secret, an algorithm-confusion gap the existing PEM/SSH guard did not cover; the header `alg` not bound to the `PyJWK` algorithm, so a caller's `algorithms=[...]` allow-list could be bypassed; `PyJWKClient` accepting non-`http(s)` URI schemes and so reaching `file://` and similar; the JWK-set cache being cleared whenever a fetch raised, turning a transient issuer outage into application-wide authentication failure; and an unconditional base64 decode of a detached payload, an unauthenticated denial-of-service amplifier. Below `2.13.0` is a finding in its own right. |
+| Validating third-party JWTs | `PyJWT==2.13.0` (21 May 2026) | **Recommend; require `>=2.13.0`** when the resource server uses PyJWT for external JWTs. MIT; maintained by the original author; Python >=3.9; pure Python, with no transitive cost for HMAC. Asymmetric algorithms need the `PyJWT[crypto]` extra, which installs `cryptography`; a bare install verifies HMAC only. 2.13.0 is a security release carrying five fixes: a JWK JSON document accepted as a raw HMAC secret, an algorithm-confusion gap the existing PEM/SSH guard did not cover; the header `alg` not bound to the `PyJWK` algorithm, so a caller's `algorithms=[...]` allow-list could be bypassed; `PyJWKClient` accepting non-`http(s)` URI schemes and so reaching `file://` and similar; the JWK-set cache being cleared whenever a fetch raised, turning a transient issuer outage into application-wide authentication failure; and an unconditional base64 decode of a detached payload, an unauthenticated denial-of-service amplifier. Below `2.13.0` is a finding in its own right. |
 | JWKS client | `PyJWKClient`, shipped inside PyJWT | **Recommend the built-in** rather than a separate client. Defaults are `cache_jwk_set=True` and `lifespan=300`, the cache lives on the client instance, and an unknown `kid` triggers exactly one refresh-and-retry. Hold one client at module or singleton scope or the cache never applies; leave `cache_keys` off, because that second per-key LRU has no time-based expiry. |
 | Service-to-service JWTs | `djangorestframework-simplejwt` | **Out of scope as a machine-identity mechanism; the existing A07 disposition is unchanged.** It issues and verifies tokens the Django application itself minted from a human login. `5.5.1` requires `pyjwt>=1.7.1` with no upper bound, so a `PyJWT>=2.13.0` floor does not conflict with it. |
 | Client-credentials issuance | `django-oauth-toolkit` | **Existing disposition above stands.** Relevant here only where the Django application is itself the authorization server minting client-credentials tokens, which is the uncommon case. *Consuming* such tokens needs no dependency beyond PyJWT. |
@@ -336,19 +325,24 @@ message-size or concurrency limit on your behalf.
 
 ## API surface, schema, and bulk operations
 
-Read with `api-drf-specific.md`. The DRF baseline moved to `3.18.0` (7 Aug
-2026) in this pass, and two things about that line matter more than the number.
-The security release is `3.17.2` (5 Aug 2026) and not `3.18.0`. `3.18.0` is
-later and carries the same fixes. `3.17.2` stopped `AdminRenderer` from a
-disclosure of GET-protected data through a validation-error response. It also
-made `request.data` parsing honor Django's `DATA_UPLOAD_MAX_MEMORY_SIZE`
-rather than read past it. `3.17.2` is therefore the minimum safe version, and
-a project that cannot take `3.18.0` should still be on it.
+The DRF release notes list 3.18.3 on 6 Oct 2026. Release checked on 28 Nov 2026.
+Version 3.18.2 fixed three advisories.
 
-`3.18.0` itself is a feature release. It drops Django 4.2, 5.0, and 5.1, which
-are all end-of-life. It adds Django 6.1 support. It also changes the error
-format that list serializers return to a dict, which is a breaking change for
-any client that parses those responses.
+| Advisory | Control corrected in DRF |
+|---|---|
+| GHSA-33wh-fxxf-88vv | Bound the cost of content negotiation for large Accept headers |
+| GHSA-3547-9m27-7rxg | Reject non-text character encodings |
+| GHSA-xw6w-gcfp-cf8m | Delete the underlying token when its proxy is deleted |
+
+Version 3.18.3 includes those fixes and corrects an API compatibility regression.
+The August fixes in 3.17.2 cover earlier advisories.
+
+**Write-time.** Select a compatible DRF patch. Keep explicit authentication, permission checks and writable fields.
+
+DRF 3.18 supports Django 5.2, 6.0 and 6.1. Version 3.18.0 changed the list serializer error response.
+Version 3.18.1 added a compatibility option. Check existing client error handling after an upgrade.
+Verify accepted request formats, resource limits and token issue, use and revocation on the selected patch.
+See `api-drf-specific.md` for application controls.
 
 The controls that make a DRF surface safe are framework built-ins and need no
 dependency. Those controls are scoped querysets, allow-listed serializer fields
@@ -436,7 +430,7 @@ column.
 | Concern | Choice and version | Disposition and review notes |
 |---|---|---|
 | Password hashing | `argon2-cffi==25.1.0` | **Recommend.** MIT; `requires_python >=3.8`; maintained; it is what `pip install "django[argon2]"` pulls in and what `Argon2PasswordHasher` requires. Note that Django does **not** inherit this library's defaults: `argon2-cffi`'s own `PasswordHasher` is `time_cost=3`, `memory_cost=65536`, `parallelism=4` (the RFC 9106 SECOND profile, exposed as `argon2.profiles.RFC_9106_LOW_MEMORY`), while Django hard-codes `time_cost=2`, `memory_cost=102400`, `parallelism=8` on its own class. Neither tracks the other, so read the numbers off whichever is actually in the hash path, and benchmark rather than accept either. `check_needs_rehash()` is for non-Django callers; Django's `must_update()` already covers upgrade-on-login. |
-| Encryption primitives | `cryptography==50.0.0`; minimum safe is the 48.x line (advisories checked 10 Aug 2026) | **Recommend as the base, not as a field library; require the 48.x line or later.** PyCA-maintained, dual Apache-2.0/BSD, healthy cadence; also listed under "Data layer and database" for the storage side. The floor is new and it is not a formality: three 2026 advisories are fixed in 48.x — CVE-2026-39892, a buffer overflow reached by passing a non-contiguous buffer; CVE-2026-34073, name constraints not applied when a certificate carries a wildcard DNS SAN, which is a verification failure rather than a crash; and CVE-2026-26007, a private-key leak on the binary elliptic curves, whose remediation also deprecates the SECT curves, so a project still using one has a migration in front of it rather than only an upgrade. An install below 48.x is a finding on its own weight even though the recommended pin is well above it. `Fernet` is AES-128-CBC plus HMAC-SHA256 and embeds the encryption time in the token as plaintext; `MultiFernet` supplies key versioning and `rotate()`; `AESGCM` and `ChaCha20Poly1305` supply single-pass AEAD where the Fernet timestamp or the CBC construction is unwanted. |
+| Encryption primitives | `cryptography==50.0.0`; 48.x contains the cited fixes (advisories checked 10 Aug 2026) | **Recommend as the base, not as a field library; require the 48.x line or later.** PyCA-maintained, dual Apache-2.0/BSD, healthy cadence; also listed under "Data layer and database" for the storage side. These advisory fixes are not a formality: three 2026 advisories are fixed in 48.x — CVE-2026-39892, a buffer overflow reached by passing a non-contiguous buffer; CVE-2026-34073, name constraints not applied when a certificate carries a wildcard DNS SAN, which is a verification failure rather than a crash; and CVE-2026-26007, a private-key leak on the binary elliptic curves, whose remediation also deprecates the SECT curves, so a project still using one has a migration in front of it rather than only an upgrade. An install below 48.x is a finding on its own weight even though the recommended pin is well above it. `Fernet` is AES-128-CBC plus HMAC-SHA256 and embeds the encryption time in the token as plaintext; `MultiFernet` supplies key versioning and `rotate()`; `AESGCM` and `ChaCha20Poly1305` supply single-pass AEAD where the Fernet timestamp or the CBC construction is unwanted. |
 | Packaged field encryption, the one current option | `django-fernet-encrypted-fields==0.4.0` (14 Apr 2026) | **Conditional, and the condition is key custody.** MIT under Jazzband, `requires_python >=3.10`, released Apr 2026, and its own test matrix runs Django 3.2 through 6.0 — which makes it the only member of this category that is not simply abandoned. Two things stop it short of a recommendation. Its PyPI classifiers are empty, so it *declares* no supported Django version and compatibility has to be verified in CI rather than read off the metadata. More importantly, it derives the Fernet key with PBKDF2-HMAC-SHA256 from Django's `SECRET_KEY` plus a `SALT_KEY` setting, so the signing key and the data-encryption key are the same secret: a `SECRET_KEY` rotation becomes a data re-encryption and a `SECRET_KEY` leak becomes a decryption-key leak. Acceptable where the data is low-sensitivity and that coupling is understood and written down; for anything worth a KMS, hold the key independently and build on `cryptography` directly. |
 
 | Candidate | Disposition and safer direction |
@@ -485,10 +479,8 @@ decide whether an entry applies. Work through it in the order below.
 - [ ] The version recorded here was checked against the versions the project
       itself declares: its Python, its Django, and its DRF. A tier is granted
       against this file's baseline, not against that project.
-- [ ] The review reported an install below a stated minimum-safe floor as a
-      finding on its own weight. The same holds for an install outside the
-      compatibility a package declares, and even where the application appears
-      to work.
+- [ ] Check the installed distribution against the applicable advisory and any documented vendor backport.
+      Record declared compatibility, deployed use and evidence of impact separately.
 - [ ] Secure defaults were traced in the target project rather than assumed:
       adapters, pipelines, middleware order, proxy trust, token persistence,
       callbacks, and failure behavior.

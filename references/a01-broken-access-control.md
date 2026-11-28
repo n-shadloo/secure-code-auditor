@@ -702,9 +702,8 @@ it is installed, keep the cached views off the session path with
 setting and the cache are written by different people on different days, and
 each is defensible alone.
 
-Keep Django at the current patch level in the supported line — 6.1, 6.0.8, or
-5.2.17 as of 9 Aug 2026. The 2026 cache security fixes are spread across the
-releases of the whole year, and not concentrated in one release. 6.0.5 and
+Use the current patch of a maintained Django series. See "Run a supported Django" in `a03-software-supply-chain.md`.
+Earlier cache fixes span several releases. Versions 6.0.5 and
 5.2.14 carry `Vary: *` handling and the `SESSION_SAVE_EVERY_REQUEST` session
 fixation above, which is CVE-2026-35192. 6.0.6 and 5.2.15 carry
 `Authorization` variation, `Vary` whitespace parsing, and the mixed-case

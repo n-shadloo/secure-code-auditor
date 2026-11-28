@@ -857,7 +857,7 @@ filterstr = "(uid=%s)" % ldap.filter.escape_filter_chars(username)
 - Escape every assertion value, including a value that came back from the
   directory rather than from a request. A group name read from LDAP and
   interpolated into the next filter is the second-order case.
-- `escape_filter_chars` has a minimum safe version of its own. In
+- Check the fixed version for `escape_filter_chars`. In
   `python-ldap` before 3.4.5, a `list` or `dict` passed as the assertion value
   under the non-default `escape_mode=1` could make it skip escaping
   (CVE-2025-61911, moderate). The fix type-checks the argument. Require

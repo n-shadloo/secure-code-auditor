@@ -10,8 +10,7 @@ third-party package has to pass before you add it, pinning and hash integrity,
 and advisory scanning. It also owns the end-of-life framework, the SBOM, and
 the versioned migration as a change to data nobody can simply re-run.
 `security-hardening-libraries.md` records the output of that gate for the
-current baseline. That file holds the tier and the minimum-safe floor for each
-named package, and it is dated rather than permanent.
+current baseline. It records the decision date and the first fixed version for each applicable advisory.
 
 `a08-integrity-and-deserialization.md` owns the integrity of what the project
 itself produces and consumes. `a04-cryptographic-failures.md` owns the signing
@@ -21,11 +20,13 @@ chosen to implement.
 ## Contents
 - [Principle](#principle)
 - [Run a supported Django](#run-a-supported-django)
+  - [Runtime support and lifecycle](#runtime-support-and-lifecycle)
 - [Pin and verify](#pin-and-verify)
 - [Index resolution and dependency confusion](#index-resolution-and-dependency-confusion)
 - [Scan continuously](#scan-continuously)
 - [Trust and provenance](#trust-and-provenance)
 - [SBOM, scan gate, and provenance](#sbom-scan-gate-and-provenance)
+  - [Platform coverage for OCI images](#platform-coverage-for-oci-images)
 - [Third-party dependency vetting](#third-party-dependency-vetting)
 - [A development dependency in the production requirements file](#a-development-dependency-in-the-production-requirements-file)
 - [Migration and data-integrity safety](#migration-and-data-integrity-safety)
@@ -44,20 +45,40 @@ of the tree is code you never chose directly.
 
 ## Run a supported Django
 
-As of 9 Aug 2026 the supported lines are **Django 6.1**, **6.0.8**, and
-**5.2.17 LTS**. Django released 6.1 on 5 Aug 2026, which moved 6.0 onto
-security and data-loss fixes only, through April 2027. 5.2 LTS runs to April
-2028. The current patch level matters as much as the line. 6.0.8 and 5.2.17
-were security releases on 4 Aug 2026, and they fixed four issues. The most
-serious is CVE-2026-15307, a file-write and request-forgery flaw reachable
-through spatial lookups.
+The Django support table gave these versions on 28 Nov 2026.
 
-**Django 4.2 is end-of-life**, with the final release 4.2.30 on 7 Apr 2026.
-5.1 is EOL too. An unsupported release means that security fixes stop reaching
-you. Flag an unsupported line, and flag a supported line below the current
-security patch, where the severity scales with the exposure. The same applies
-to the language runtime, and to the DRF, SimpleJWT, Channels, and allauth
-versions. See the libraries file for current pins.
+| Series | Security release of 3 Nov 2026 | Mainstream support ends | Security support ends |
+|---|---|---|---|
+| 5.2 LTS | 5.2.19 | Dec 2025 | Apr 2028 |
+| 6.0 | 6.0.10 | Aug 2026 | Apr 2027 |
+| 6.1 | 6.1.3 | Apr 2027 | Dec 2027 |
+
+Django 4.2 and 5.1 have reached the end of upstream support.
+Check the branch-specific advisory against the deployed distribution or a documented vendor backport.
+The November release notes list six fixes for 6.1 and 6.0 and five for 5.2.
+For example, Django lists CVE-2026-113733 for 6.1 and 6.0.
+The support table lists 4.2.30 as the final 4.2 release.
+A requirement range alone cannot establish which fixes reached production.
+
+**Write-time.** Pin the latest compatible security patch in the application lockfile.
+Assign an owner to track releases throughout the life of the selected series.
+The roadmap schedules 6.2 LTS for Apr 2027. Django plans annual releases with three years of support from 2028.
+
+### Runtime support and lifecycle
+
+Check the interpreter, database, driver, operating system and base image separately.
+Record the deployed version, support provider, support end date and patch evidence for each component.
+The Python Developer's Guide, PostgreSQL versioning policy and Django installation documentation gave these limits on 28 Nov 2026.
+
+| Component | Support checkpoint |
+|---|---|
+| CPython | Upstream maintains 3.11 through 3.15. Versions 3.11 through 3.13 receive security fixes only. Support for 3.10 ended on 1 Oct 2026. |
+| Django | 5.2 lists Python 3.10–3.14. 6.0 lists 3.12–3.14. 6.1.3 adds 3.15 to the 6.1 range of 3.12–3.14. |
+| PostgreSQL | Upstream maintains 15 through 19. Version 14.25 was the last upstream 14 release. Support for 14 ended on 12 Nov 2026. Django 6.1 requires PostgreSQL 15 or later. |
+
+**Write-time.** Select versions that all required drivers, extensions and services support.
+For an upstream release past its support date, document vendor security maintenance or plan migration.
+Include a restore rehearsal and a rollback plan for stored data.
 
 ## Pin and verify
 
@@ -176,6 +197,16 @@ pip-audit -r requirements.txt
   before use. Treat a tool's own description as untrusted content rather than
   as configuration. See `agent-and-llm-interfaces.md`, "Runtime-discovered
   tools and servers".
+
+**Python distribution provenance.** PEP 740 attestations apply to an individual wheel or source distribution.
+Compare the signed subject digest with the exact distribution selected for installation.
+Verify the expected publisher identity against trusted configuration.
+A PyPI publish attestation identifies the publisher. SLSA build provenance identifies the build inputs and producer.
+Record missing evidence under the dependency acceptance policy.
+
+**Write-time.** Require successful verification before promotion when policy requires an attestation.
+Keep the verified digest, publisher and build evidence with the release.
+Check the lockfile, advisories and compatibility separately.
 
 ## SBOM, scan gate, and provenance
 
@@ -501,6 +532,18 @@ hold them. Write the verification step in the same change as the attestation
 step, complete with `--signer-workflow`. An attestation that is generated and
 never verified is a build artifact rather than a control.
 
+### Platform coverage for OCI images
+
+Record the approved OCI index digest and each operating system, architecture and variant that production permits.
+Resolve each runnable manifest by digest. Match its inventory, scan decision and provenance to the release record.
+An index signature binds its child descriptors. A scan of one child covers only that child's contents.
+An aggregate report can cover several children if it names their digests and records the decision for each.
+Identify BuildKit attestation descriptors by their documented relationship and subject. Investigate unknown descriptors before counting runnable platforms.
+
+**Write-time.** Hold promotion to any permitted platform that lacks required evidence.
+For example, an amd64 inventory covers one of two permitted platforms when arm64 has a different manifest.
+Count only amd64 if the deployment enforces that restriction.
+
 ### Pipeline review checklist
 
 #### Stack-neutral
@@ -559,7 +602,7 @@ Before you newly recommend or add a package, record all of the following:
 1. the exact security job it performs and why built-in facilities are
    insufficient;
 2. maintenance health, including the latest release and recent project activity;
-3. known advisories and the minimum safe version;
+3. known advisories and their first fixed versions on the applicable release lines,
 4. supported Python, framework, and runtime versions;
 5. license and operational/transitive-dependency cost;
 6. security-sensitive defaults that must be changed; and
@@ -594,7 +637,7 @@ flaws.
   on a version bump too, and on a change of maintainer or owner.
 
 **Review evidence:** name the package and its installed version, the
-disposition, the minimum safe version, the compatibility result, and the
+disposition, the applicable fixed versions, the compatibility result, and the
 advisory result. Also name the defaults you reviewed, and the file or setting
 that proves the project's actual configuration.
 
@@ -655,10 +698,8 @@ debugger or shell. Severity: medium in every other case.
 
 ## Migration and data-integrity safety
 
-Maps to the consequence created by a bad migration, commonly CWE-20 (Improper
-Input Validation), CWE-284 (Improper Access Control), or CWE-798 (Use of
-Hard-coded Credentials). OWASP A01:2025, A02:2025, or A04:2025 applies as
-appropriate.
+Map a migration finding to the verified failure under "Finding schema" in `00-methodology-and-severity.md`.
+For example, use CWE-798 when the migration contains a hard-coded credential.
 
 ### Principle layer
 
@@ -880,10 +921,8 @@ repository's history.
 - [ ] Components discovered and loaded at runtime are pinned or
       provenance-checked at call time. Tool descriptions are treated as
       untrusted input.
-- [ ] Every security dependency has a recorded need, a maintenance and advisory
-      check, and a minimum safe version. It also has compatibility, a license,
-      a secure-default review, and a disposition. Scanners are not treated as
-      proof of safety.
+- [ ] Each dependency decision records need, maintenance, applicable fixes, compatibility, license, defaults and disposition.
+- [ ] Each permitted image platform has inventory and a release decision for its selected manifest digest.
 - [ ] The requirements file the production image actually installs carries no
       package the library index tiers development-only. `django-extensions` is
       the case in particular, which ships `runserver_plus` and `shell_plus`.

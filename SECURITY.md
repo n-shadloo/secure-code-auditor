@@ -3,9 +3,7 @@
 ## In scope
 
 - The three scanner scripts in `scripts/`.
-- Skill content that can send a reader to an insecure implementation. A wrong
-  code example, a control that fails open, and a minimum-safe version below the
-  real fix are each in scope.
+- Guidance that can lead to an insecure implementation. Examples include a control that fails open or an incorrect advisory fix version.
 
 ## Out of scope
 
@@ -14,8 +12,7 @@
 - A vulnerability in a third-party package that
   `references/security-hardening-libraries.md` names. Report that to the
   upstream project, because this repository does not ship the package. Open an
-  issue here only when the index records the wrong verdict or the wrong
-  minimum-safe version.
+  issue here if the index gives an incorrect verdict or fixed version for an advisory.
 
 ## How to report
 
