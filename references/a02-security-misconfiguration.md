@@ -589,6 +589,7 @@ A policy that starts enforced breaks the inline scripts the team forgot. Deploy
 a new policy in report-only mode first. Set `SECURE_CSP_REPORT_ONLY`. Read the
 violation reports against real pages. Then move the policy to `SECURE_CSP`.
 Keep the report-only channel for the next policy change.
+During code review of `SECURE_CSP`, flag `CSP.UNSAFE_INLINE` or `'unsafe-eval'`, and flag production deployments that leave `SECURE_CSP_REPORT_ONLY` active with no enforcing `SECURE_CSP` policy.
 
 **Package decision (9 Aug 2026):** prefer Django 6's built-in CSP support.
 `django-csp==4.0` is a conditional choice only for a supported pre-6.0 project
@@ -906,9 +907,9 @@ readers routinely read a clean run as coverage it never provided:
   confirms that the setting has a value. A settings check cannot see whether
   the proxy actually overwrites that header. Thus the dangerous configuration
   passes silently.
-- **It does not inspect CSP content.** The check does not lint `SECURE_CSP`,
+- **It does not inspect CSP content or GeoDjango GDAL versions automatically without GeoDjango checks enabled.** `check --deploy` does not lint `SECURE_CSP`,
   so `'unsafe-inline'` or a wildcard source passes. It does not read CORS at
-  all, so it cannot see `CORS_ALLOW_ALL_ORIGINS = True` alongside credentials.
+  all, so it cannot see `CORS_ALLOW_ALL_ORIGINS = True` alongside credentials. When `django.contrib.gis` is installed, Django 6.1.3 / 6.0.10 / 5.2.19 emit **`gis.W001`** if the runtime GDAL library is below `3.9` (`CVE-2026-114582`). Treat `gis.W001` as a deployment blocker when running `--fail-level WARNING`.
 - **It does not know what is installed.** `debug_toolbar` or `silk` in
   `INSTALLED_APPS` raises nothing.
 - **`ALLOWED_HOSTS = ["*"]` passes.** The check tests that the list is

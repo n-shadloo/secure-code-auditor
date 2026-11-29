@@ -694,6 +694,9 @@ module. The second half is `UpdateCacheMiddleware` with
 `FetchFromCacheMiddleware` in `MIDDLEWARE`, or a `cache_page` on a view that
 requires no login. Neither half is a finding on its own.
 
+**Empty versus omitted `Vary` headers in page caches (`CVE-2026-113593`).** Before Django `6.1.3`, `6.0.10`, and `5.2.19`, `UpdateCacheMiddleware` and `cache_page()` hashed omitted and empty `Vary` headers identically.
+That collision violates RFC 9111 §4.1 and risks serving private responses across callers. Check middleware and reverse caches to preserve distinct `Vary` headers.
+
 **Write-time.** A generated settings module can turn on
 `SESSION_SAVE_EVERY_REQUEST`, usually to slide the session expiry on activity.
 Check in that same edit whether the site cache middleware is installed. Where

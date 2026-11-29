@@ -357,6 +357,12 @@ It rejects empty transfer codings, and it tightened chunk-extension parsing to
 reject a bare CR per RFC 9112, alongside its keepalive and PROXY-protocol
 handling.
 
+Audit two HTTP/2 proxy transitions under the same desync rule:
+
+- **HTTP/2-to-HTTP/1.1 downgrade smuggling.** When an edge terminates HTTP/2 and downgrades to HTTP/1.1, enforce RFC 9112/9113 header checks. Reject injected `Transfer-Encoding` or conflicting `Content-Length` headers, and avoid shared upstream pools where framing rules differ.
+- **Cleartext `h2c` upgrade smuggling.** Reject `Upgrade: h2c` and `HTTP2-Settings` headers at proxies unless terminated cleanly. Otherwise, raw tunneled HTTP/2 streams reach the backend and bypass proxy path checks.
+- **Edge header and body ceilings.** Configure hard proxy limits (`client_max_body_size`, `large_client_header_buffers`) so bad headers and `base64` multipart uploads fail before Python workers (`CVE-2026-84429`, `CVE-2026-108147`).
+
 The async workers carry their own floors, and a dependency review misses those.
 A worker arrives through a `-k` flag on the command line, rather than as a
 package anybody chose for its security properties. The floors are

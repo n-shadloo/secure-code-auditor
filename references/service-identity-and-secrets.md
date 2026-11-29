@@ -23,6 +23,7 @@ recovery. This file is about principals that are processes.
 
 ## Contents
 - [Principle](#principle)
+- [Non-Human Identities (NHI1:2025–NHI10:2025)](#non-human-identities-nhi12025nhi102025)
 - [Choosing a machine-authentication mechanism](#choosing-a-machine-authentication-mechanism)
 - [Validating an inbound machine token](#validating-an-inbound-machine-token)
 - [JWKS as a rotation-aware trust anchor](#jwks-as-a-rotation-aware-trust-anchor)
@@ -69,6 +70,27 @@ the credential unlocks, and by whether anybody could trace the abuse. Do not
 weight by how hard the exploit was. A low-effort exploit against a narrow,
 single-purpose internal key can rank below a hard-to-reach credential that
 grants account-wide access.
+
+## Non-Human Identities (NHI1:2025–NHI10:2025)
+
+Machine credentials outnumber human accounts (45:1 to 100:1, and over 500:1 in large estates per OWASP AISVS Appendix A).
+Audit machine credentials against the **OWASP Non-Human Identities Top 10 (2025)** alongside the controls below.
+
+| ID | Risk | Audit check and owner |
+|---|---|---|
+| `NHI1:2025` | Improper Offboarding | Bind each bot, token, and service account to a live owner; revoke on disable (`authorization-architecture.md`). |
+| `NHI2:2025` | Secret Leakage | Scan code, history, logs, and containers; reject hardcoded keys. |
+| `NHI3:2025` | Vulnerable Third-Party NHI | Scope and monitor OAuth apps, webhooks, and vendor integrations (`a03-software-supply-chain.md`). |
+| `NHI4:2025` | Insecure Authentication | Require DPoP (`RFC 9449`), mTLS (`RFC 8705`), or platform workload attestation instead of static bearer tokens. |
+| `NHI5:2025` | Overprivileged NHI | Reject wildcard IAM roles and wide service tokens; grant narrow per-service scopes. |
+| `NHI6:2025` | Insecure Cloud Deployment Configs | Reject IMDSv1, unconditioned cross-account `AssumeRole`, and shared wide instance profiles (`cicd-and-iac-hardening.md`). |
+| `NHI7:2025` | Long-Lived Secrets | Enforce minute-scale derived tokens or automated credential rotation. |
+| `NHI8:2025` | Environment Isolation | Prohibit staging and CI processes from sharing production service accounts or signing keys. |
+| `NHI9:2025` | NHI Reuse | Issue one distinct credential per microservice or worker to preserve attribution. |
+| `NHI10:2025` | Human Use of NHI | Block interactive human login or manual debugging under shared service credentials; require `privileged-access-and-impersonation.md` controls. |
+
+**Write-time.** Assign every new service credential a single named service owner, an expiry, a rotation mechanism, and an environment boundary in the same change.
+Never share one machine token across staging and production or across human troubleshooting and automation.
 
 ## Choosing a machine-authentication mechanism
 
@@ -517,6 +539,8 @@ owns what the exchange must actually do, under RFC 8693:
   narrow the result to one downstream. That narrow result is the entire point;
 - the token service verifies the subject token under its configured profile before exchange.
   It checks the actor's authority and issues only the permitted downstream scopes.
+- Per **`draft-ietf-wimse-aims-00`** (Sep 2026), narrow token scope at every hop and preserve nested `act` claims strictly for forensic audit trails. Enforce authorization independently at each hop rather than reading nested `act` chains for access decisions.
+- Note specification status: **OAuth 2.1** remains an IETF Internet-Draft in late 2026. It consolidates PKCE, exact redirects, public refresh rotation, and legacy grant removal. Pair it with finalized **RFC 8414** (Server Metadata), **RFC 9728** (Protected Resource Metadata), **RFC 9449** (DPoP), and **RFC 8705** (mTLS).
 
 Review notes:
 
@@ -805,8 +829,9 @@ backend finding:
       inbound copies, and where nobody can reach the application directly.
 - [ ] No endpoint relies on network position, source address, or a
       caller-supplied header as its authentication.
-- [ ] Downstream calls use a separately issued, audience-scoped credential. No
-      inbound token is forwarded onward.
+- [ ] Downstream calls use a separately issued, audience-scoped credential that narrows scope per hop (`RFC 8693`, `draft-ietf-wimse-aims-00`). No
+      inbound token is forwarded onward, and nested `act` claims remain audit data only.
+- [ ] Every non-human identity maps to `NHI1:2025`–`NHI10:2025` controls: live owner, expiry, distinct per-service credential, environment separation, and no interactive human reuse.
 - [ ] Production secrets reach the process by mounted file or secret manager
       rather than by environment variable, where the platform allows it.
       Nothing secret is committed or baked into an image.

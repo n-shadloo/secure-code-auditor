@@ -187,9 +187,9 @@ Carry an ASVS identifier only where the project is genuinely held to the
 standard. That means a regulated environment, a customer security review, or a
 contracted verification level. Always record the OWASP category and the outcome of the CWE assessment.
 
-An LLM Top 10 2026 or Agentic Top 10 entry token is admissible in the same
+An LLM Top 10 2026, Agentic Top 10, AISVS 1.0, NHI Top 10 2025, or MCP Top 10 token is admissible in the same
 optional position, and on the same held-to-it terms.
-`agent-and-llm-interfaces.md` maps that token section by section. A WSTG
+`agent-and-llm-interfaces.md` and `service-identity-and-secrets.md` map those tokens section by section. A WSTG
 section is admissible in that position on those same terms, where the
 engagement uses testing-guide language. `01-audit-workflow.md`, "Mapping to
 the OWASP Testing Guide" owns that mapping. That file also owns the
@@ -197,7 +197,9 @@ version-tag discipline that every test identifier must carry.
 
 For ordinary ASVS reporting, cite the pinned edition and the relevant chapter or subchapter.
 For requirement-level traceability, check applicability against the official text for that release.
-Use the form `v<version>-<requirement_identifier>` and record the evidence for that specific requirement.
+Use the form `ASVS v5.0.0-<requirement_id>` or `AISVS v1.0-C<chapter>.<requirement_id>`, and qualify every LLM, NHI, and MCP ID with its year (such as `LLM08:2026`, `NHI5:2025`, `MCP03:2025`).
+Map every finding to a MITRE Base or Variant CWE, never a Discouraged, Pillar, or Class parent when a specific child exists.
+See `triage-and-scanner-orchestration.md` for CWE Top 25, KEV, CVSS v4.0, and EPSS prioritization rules.
 A chapter mapping alone cannot establish conformance.
 
 | ASVS 5.0 chapter | Where this skill covers it |
@@ -205,7 +207,7 @@ A chapter mapping alone cannot establish conformance.
 | V1 Encoding and Sanitization | `a05-injection.md`, which owns server-side output and the sink inventory behind it |
 | V2 Validation and Business Logic | `a06-insecure-design.md` for which flows are worth attacking; `a10-exceptional-conditions.md` for state transitions the database arbitrates |
 | V3 Web Frontend Security | **Non-goal.** Only the half a server controls appears, as headers and cookie flags in `a02-security-misconfiguration.md` |
-| V4 API and Web Service | `api-drf-specific.md`; `graphql-and-alternative-api-surfaces.md` where the client composes the request |
+| V4 API and Web Service | `api-drf-specific.md`; `graphql-and-alternative-api-surfaces.md`; `fastapi-and-asgi-services.md`; `nextjs-rsc-and-bff.md` |
 | V5 File Handling | `file-uploads.md`, from the request through storage to the reader |
 | V6 Authentication | `a07-authentication-failures.md` for the human principal, `service-identity-and-secrets.md` for the machine one, `a04-cryptographic-failures.md` for the hashing family underneath both |
 | V7 Session Management | `a07-authentication-failures.md`, with the cookie matrix in `a02-security-misconfiguration.md` |
@@ -218,15 +220,15 @@ A chapter mapping alone cannot establish conformance.
 | V14 Data Protection | `data-lifecycle-and-privacy.md`; cache-mediated leaks in `a01-broken-access-control.md`; log leakage in `a09-logging-and-alerting.md` |
 | V15 Secure Coding and Architecture | `a10-exceptional-conditions.md` owns V15.4 Safe Concurrency; `a03-software-supply-chain.md` carries the dependency half of V15.2; `a08-integrity-and-deserialization.md` the trust boundaries between systems |
 | V16 Security Logging and Error Handling | `a09-logging-and-alerting.md` for what is recorded; `a10-exceptional-conditions.md` for the error path itself |
-| V17 WebRTC | **Non-goal.** |
+| V17 WebRTC | Partial. Backend signaling authorization, TURN SSRF IP filters, and DTLS-SRTP policy sit in `graphql-and-alternative-api-surfaces.md`. Browser media codecs stay out of scope. |
 
 ### Where the two do not line up
 
 Say this rather than stretching a mapping to hide it.
 
-- **V3 and V17 are permanent non-goals**, not gaps. This is a backend skill.
-  The DOM, subresource integrity, and TURN or DTLS-SRTP signaling are outside
-  its scope by design. An addition of them makes this skill worse at its job.
+- **V3 is a permanent non-goal, and V17 stops at the server edge.** This is a backend skill.
+  The browser DOM, subresource integrity, and client codec internals are outside its scope by design.
+  Server-side signaling authorization, TURN relay SSRF blocking, and DTLS-SRTP configuration belong in `graphql-and-alternative-api-surfaces.md`.
 - **V10 is partial.** This skill covers the client side, the relying-party
   side, and the resource-server side in depth. It covers the
   authorization-server and OpenID-provider duties in V10.4 and V10.6 only as
@@ -238,11 +240,7 @@ Say this rather than stretching a mapping to hide it.
   operational configuration. `a02-security-misconfiguration.md` owns the DNS
   records that decide whether a person can forge the domain, and
   `deployment-and-runtime.md` owns the proxy, the process, and the image.
-- **ASVS 5.0 has no chapter for agent and MCP tool surfaces.** That statement
-  is still true, because the standard is older than the surface. Therefore
-  `agent-and-llm-interfaces.md` carries no ASVS mapping, and it needs none. It
-  carries a spine of its own instead: the LLM and Agentic Top 10s, mapped in
-  that file.
+- **ASVS 5.0 has no agent or MCP chapter.** On 24 Jun 2026, OWASP closed that gap with AISVS 1.0 (191 requirements across C1–C12). Read `agent-and-llm-interfaces.md` for AISVS 1.0, LLM Top 10 2026, Agentic Top 10, and MCP Top 10 mappings.
 
 ## Report structure
 
@@ -434,6 +432,11 @@ rule governs. This table is an index to those rules, not a copy of them:
 | A model field that names its own target — a content type beside an object id | `a01-broken-access-control.md`, "Generic relations and the client-chosen content type" |
 | A verifier for an inbound machine token | `service-identity-and-secrets.md` |
 | A Dockerfile | `deployment-and-runtime.md` |
+| A FastAPI, Starlette, Pydantic v2, or SQLAlchemy 2.0 route | `fastapi-and-asgi-services.md` |
+| A Next.js BFF, Middleware, or React Server Component boundary | `nextjs-rsc-and-bff.md` |
+| A CI/CD workflow, Kubernetes manifest, or Terraform IAM/network block | `cicd-and-iac-hardening.md` |
+| A Rust/PyO3 FFI boundary or mobile-client backend contract | `native-ffi-and-mobile-contracts.md` |
+| Prioritization metrics (CWE, KEV, CVSS v4.0, EPSS) or SARIF scanner setup | `triage-and-scanner-orchestration.md` |
 
 ## When a secure default conflicts with the request
 

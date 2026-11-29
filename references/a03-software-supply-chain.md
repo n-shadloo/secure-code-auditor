@@ -10,7 +10,9 @@ third-party package has to pass before you add it, pinning and hash integrity,
 and advisory scanning. It also owns the end-of-life framework, the SBOM, and
 the versioned migration as a change to data nobody can simply re-run.
 `security-hardening-libraries.md` records the output of that gate for the
-current baseline. It records the decision date and the first fixed version for each applicable advisory.
+current baseline. It records the decision date, PyPI Trusted Publishing provenance status, and the first fixed version for each applicable advisory.
+Check `security@djangoproject.com` for official Django security disclosures (updated October 2026).
+`cicd-and-iac-hardening.md` owns CI/CD pipeline permissions, GitHub Actions runner exposure, Kubernetes manifests, and cloud IaC.
 
 `a08-integrity-and-deserialization.md` owns the integrity of what the project
 itself produces and consumes. `a04-cryptographic-failures.md` owns the signing
@@ -122,8 +124,11 @@ runs its own build backend during the install. A wheel can install a `.pth`
 file, which Python then runs at the start of every later interpreter. That
 includes the interpreter that runs the scanner.
 
-Install from wheels with `--only-binary :all:`. Keep source distributions out
-of the lockfile.
+- Install from wheels with `--only-binary :all:`. Keep source distributions out
+  of the lockfile.
+- Prefer `uv.lock` (`uv sync --frozen`) or standardized **PEP 751 `pylock.toml`** (`uv export --format pylock.toml`) with embedded hashes and package attestation identities.
+- Configure release cooldown windows (`exclude-newer = "7 days"` under `[tool.uv]`, `pip --uploaded-prior-to`, or Renovate/Dependabot cooldowns) to block same-day compromised releases.
+- Check whether Dependabot scans only `pip` files. Dependabot's `pip` ecosystem ignores `uv.lock` unless paired with Renovate or an exported requirements file.
 
 ## Index resolution and dependency confusion
 
@@ -135,6 +140,7 @@ install. Apply these rules:
 - Use one `--index-url` and no `--extra-index-url` in any project with private
   packages. Point it at a proxy index that hosts the internal packages and
   mirrors PyPI. Let the proxy decide precedence by name.
+- In `uv`, mark every secondary `[[tool.uv.index]]` block with `explicit = true` and bind private packages under `[tool.uv.sources]`. Unmarked indexes let `uv` fall back to unintended mirrors or allow public squats on private names.
 - Read the environment as part of the resolution. `pip` accepts
   `PIP_INDEX_URL` and `PIP_EXTRA_INDEX_URL` from the environment. It also reads
   `PIP_CONFIG_FILE`, and a `pip.conf` at the global, site, or user level. An
@@ -157,7 +163,7 @@ install. Apply these rules:
 - `pip-audit` (PyPA) checks installed and declared packages against advisory
   databases. `pip-audit==2.10.1` passes the current package gate. Treat the
   results as known-advisory input, not as proof that a dependency is
-  maintained or safe. Do not add a second scanner before you separately vet
+  maintained or safe. For projects managed with `uv`, native `uv audit` queries OSV directly and supersedes the deprecated `uv-secure` package. Do not add a second scanner before you separately vet
   its license, data flow, advisory source, maintenance, and operating model.
 - Enable automated update PRs (Dependabot / Renovate) and treat security updates
   as expedited.
@@ -241,10 +247,7 @@ reviewer can open. Generate it in the same job that performs the install, and
 from the same file the install reads. The two then cannot diverge unless
 somebody edits both.
 
-CycloneDX is the Python ecosystem's working default. The 1.7 specification
-appeared in October 2025, and `cyclonedx-py` 7.3.1 still emits 1.6 unless you
-tell it otherwise. Set `--spec-version` explicitly, so that a tool upgrade
-cannot silently change the format a consumer parses. SPDX is the alternative,
+CycloneDX is the Python ecosystem's working default. CycloneDX v1.7 (released 21 Oct 2025; ratified Dec 2025 as ECMA-424 2nd Edition) expands CBOM with `algorithmFamily` and `ellipticCurve` fields for post-quantum tracking. Version 1.7 also adds AI/ML-BOM objects, `Citations` for BOM-step provenance, decoupled VEX via `urn:cdx:` BOM-Link, and Traffic Light Protocol (`TLP-AMBER`, `TLP-RED`) tags. Set `--spec-version` explicitly (for example `--sv 1.7`), because `cyclonedx-py` 7.3.1 defaults to 1.6. SPDX is the alternative,
 at 3.0.1 on the 3.0 line from April 2024, with 2.2.1 the version standardized
 as ISO/IEC 5962:2021. No maintained Python-native SPDX generator of comparable
 standing exists, so SPDX output comes from a general-purpose tool such as Syft
@@ -307,7 +310,7 @@ attacker force-pushed 76 of 77 version tags in `aquasecurity/trivy-action` to
 an infostealer. That infostealer dumped the runner process's memory and
 searched the filesystem for cloud credentials. The attacker also replaced all
 seven tags in `aquasecurity/setup-trivy`. A second wave put malicious v0.69.5
-and v0.69.6 images on Docker Hub on 22 March.
+and v0.69.6 images on Docker Hub on 22 March. Similar GitHub Actions tag rewrites and malicious workflows (`tj-actions/changed-files` CVE-2025-30066, `reviewdog/action-setup` CVE-2025-30154, GhostAction, and `hackerbot-claw`) hit repositories that kept mutable tags. See `cicd-and-iac-hardening.md` for workflow trigger, branch-protection, and runner-memory containment checks.
 
 Trivy's advisory GHSA-69fq-xp46-6x23, which carries CVE-2026-33634, is precise
 about what survived. That is releases at v0.69.3 or earlier, images referenced
@@ -501,7 +504,8 @@ job environment, where every process in the job reads them. A build backend, a
 mint the workflow's own OIDC token. The same code can rewrite `dist/` before
 `actions/attest` reads it, and the action then signs the replaced artifact
 correctly. SLSA Build L3 describes this boundary as signing material that
-user-defined build steps cannot reach. The split above does not reach L3, and
+user-defined build steps cannot reach. SLSA v1.2 also adds a **Source Track** (`SLSA_SOURCE_LEVEL_1`–`4`).
+It verifies revision governance, branch rules, and source attestations. The split above does not reach L3, and
 it removes the reach that one job gave every dependency.
 
 The gate tools install from their own hashed file, for the same reason.
@@ -916,8 +920,9 @@ repository's history.
 - [ ] Dependencies come from trusted indexes, and there is no stray VCS or
       wheel install.
 - [ ] One `--index-url` serves any project with private packages, and no
-      `--extra-index-url` lets a public index win the version race. The
+      `--extra-index-url` lets a public index win the version race. In `uv`, secondary indexes set `explicit = true` and bind private packages in `[tool.uv.sources]`. The
       environment and any `pip.conf` are read as part of that rule.
+- [ ] Dependency resolution enforces a release cooldown (`exclude-newer` or `pip --uploaded-prior-to`) and covers `uv.lock` or PEP 751 `pylock.toml` updates without blind spots (such as Dependabot skipping `uv.lock`).
 - [ ] Components discovered and loaded at runtime are pinned or
       provenance-checked at call time. Tool descriptions are treated as
       untrusted input.

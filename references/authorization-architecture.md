@@ -387,6 +387,7 @@ Other admin surfaces:
   `location`.
 - `readonly_fields` prevents edits in the form. It is not an authorization
   control and does nothing for other write paths.
+- **Custom user models and password hash disclosure (`CVE-2026-113733`).** In Django `6.0 < 6.0.10` and `6.1 < 6.1.3`, view-only admin staff read password hashes on custom or multi-table user models. Check non-`UserAdmin` registrations so `exclude` or `fieldsets` omit `password`.
 - `autocomplete_fields` and `ForeignKeyRawIdWidget` expose the related model
   twice, and the two exposures need different fixes. The **lookup** answers a
   search with matching rows. `AutocompleteJsonView` reads it from the

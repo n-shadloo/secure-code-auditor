@@ -528,9 +528,16 @@ source the server names. Then build the `GDALRaster` from that name, rather
 than from the request.
 
 Raw `bytes` are not a safe class either. They reach the same GDAL driver, and a
-staff account reaches that driver through the changelist. GDAL's own guidance
-on restricting the available drivers is the defense-in-depth layer under all of
-it.
+staff account reaches that driver through the changelist. Four Oct–Nov 2026 GeoDjango CVEs (`6.1.2/6.0.9/5.2.18` and `6.1.3/6.0.10/5.2.19`) sharpen this surface further:
+
+- **`CVE-2026-87890`** (6 Oct 2026): spatial lookups still accepted raw `bytes` raster values without `GDALRaster` wrapping. Unwrapped rasters enabled request forgery or local file reads. Wrap server-named raster sources explicitly in `GDALRaster(...)`.
+- **`CVE-2026-111362`** (3 Nov 2026): `GeometryField`, `GEOSGeometry`, and `OGRGeometry` evaluated untrusted GeoJSON `crs` URLs, triggering SSRF or local file reads. Reject raw GeoJSON CRS members or enforce integer EPSG SRIDs on untrusted input.
+- **`CVE-2026-114582`** (3 Nov 2026): `SpatialReference`, `GEOSGeometry.transform()`, `OGRGeometry.transform()`, and `GDALRaster` setters resolved URLs or local files through GDAL. Full mitigation requires **GDAL 3.9 or later**, and Django added system check **`gis.W001`** to warn on older GDAL libraries. Fail CI on `gis.W001` whenever `django.contrib.gis` is enabled, and allowlist integer EPSG SRIDs rather than arbitrary spatial reference strings.
+- **`CVE-2026-111211`** (3 Nov 2026): `GeometryField` accepted unescaped newlines and ANSI escapes, enabling log injection when raw geometry inputs are logged. Sanitize or strip control characters before logging geometry values (`a09-logging-and-alerting.md`).
+- **`CVE-2026-15830`** (Aug 2026; strengthened Oct 2026): deeply nested WKT/WKB `GEOMETRYCOLLECTION` inputs crashed GEOS; October fixes (`6.1.2/6.0.9/5.2.18`) closed WKB nesting depth bypasses.
+
+GDAL's own guidance on restricting the available drivers is the defense-in-depth layer under all of it.
+Report new Django core vulnerabilities privately to `security@djangoproject.com`.
 
 ```python
 # Wrong: the band index is spliced into the lookup path, where PostGIS raster

@@ -2,11 +2,8 @@
 
 Covers the backend API surfaces that are not DRF routes. Covers a GraphQL
 schema served from Django, where the client rather than the route decides the
-shape and the cost of a request. Covers a non-DRF HTTP framework such as
-Django Ninja or FastAPI beside Django, whose defaults differ from the DRF
-defaults. Covers a gRPC
-servicer, which answers on a second server that the Django request cycle never
-enters.
+shape and the cost of a request. Covers Django Ninja beside Django, a gRPC
+servicer, and backend WebRTC signaling and TURN relay boundaries. `fastapi-and-asgi-services.md` owns FastAPI, Starlette, Pydantic v2, and SQLAlchemy 2.0 patterns.
 
 Covers resolver-level authorization, and schema and type over-exposure. Covers
 document cost limits, and introspection and error leakage. Covers mutation
@@ -55,6 +52,7 @@ graphene-django install raises on its own.
 - [Django Ninja: nothing is authenticated by default](#django-ninja-nothing-is-authenticated-by-default)
 - [FastAPI beside Django: no dependency, no authentication](#fastapi-beside-django-no-dependency-no-authentication)
 - [gRPC: nothing from the DRF request cycle applies](#grpc-nothing-from-the-drf-request-cycle-applies)
+- [WebRTC signaling and TURN boundaries (ASVS V17)](#webrtc-signaling-and-turn-boundaries-asvs-v17)
 - [Out of backend scope](#out-of-backend-scope)
 - [Review checklist](#review-checklist)
 
@@ -251,6 +249,7 @@ The permission model behind these checks is the one in
 `authorization-architecture.md`, for either library. "Object permissions are a
 no-op by default" applies unchanged there. `user.has_perm(perm, obj)` behaves
 identically from a resolver and from a viewset.
+Enforce object-level checks inside Relay `node` and `nodes` global-ID resolvers. A decoded typed global ID otherwise fetches objects hidden on nested edges.
 
 **Write-time.** When you generate a type or a resolver, override
 `get_queryset` on every type that reaches an object. Scope it to the set that
@@ -297,6 +296,7 @@ Detection is at the type, not the view:
 The correct pattern is an explicit `fields` allow-list, and server-controlled
 attributes must be absent from input types rather than merely absent from
 output types.
+Validate custom scalars (`Upload`, `JSON`, `URL`, `UUID`, `DateTime`) at parse time for type, size, scheme, and format. GraphQL scalar names enforce no payload or SSRF limits alone.
 
 ## Bounding the document: depth, aliases, tokens, and cost
 
@@ -781,84 +781,8 @@ run on a Django Ninja view.
 
 ## FastAPI beside Django: no dependency, no authentication
 
-FastAPI mounted beside a Django project is a second HTTP surface with defaults
-of its own, and none of Django's or DRF's reaches it. Maps to CWE-306, CWE-209,
-and API2:2023 and API8:2023.
-
-**A route is public unless a dependency says otherwise.** FastAPI has no
-counterpart of `DEFAULT_PERMISSION_CLASSES`. A requirement is a `Depends(...)`
-or a `Security(...)` on the application, on the router, on the
-`include_router(...)` that mounts the router, on the route decorator, or on a
-parameter of the handler. Nothing else applies one. Django's
-`AuthenticationMiddleware`, `CsrfViewMiddleware`, and `REST_FRAMEWORK`
-settings never run on a FastAPI route, whichever of the two applications is the
-root.
-
-Read on FastAPI 0.141.1 on 20 Oct 2026, the dependencies run in this order:
-the router's, then the route decorator's `dependencies=`, then the parameter
-dependencies. A dependency that occurs twice runs one time per request. All of
-them run before the request body is validated. A rate limit that is a
-dependency therefore counts a refused body as well. A rate limit that is
-resolved before the authentication dependency keys on no principal.
-
-```python
-# Wrong: no dependency on the router, the mount, or the route, so this
-# operation is public. A database-session dependency is not a requirement.
-router = APIRouter()
-
-@router.get("/invoices/{invoice_id}")
-def get_invoice(invoice_id: int, db=Depends(get_db)):
-    return db.get(Invoice, invoice_id)
-```
-
-```python
-# Correct: the requirement is set on the router, so every route inherits it,
-# and the handler scopes the read to the caller and declares its response.
-router = APIRouter(dependencies=[Depends(require_user)])
-
-@router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
-def get_invoice(invoice_id: int, user=Depends(require_user)):
-    return get_invoice_for(user, invoice_id)
-```
-
-Four more FastAPI-specific checks:
-
-- **The default validation response echoes the input.** FastAPI answers a
-  validation failure with `422` and Pydantic's error list, and each error
-  carries an `input` member with the value that was sent. Read on FastAPI
-  0.141.1 with Pydantic 2.13.5: a body field sent as a secret string came back
-  in the response. Replace the handler for `RequestValidationError`, and treat
-  an unreplaced handler on a route that receives a credential or personal data
-  as an information-disclosure finding.
-- **The documentation routes are on by default.** `openapi_url`, `docs_url`,
-  and `redoc_url` default to `/openapi.json`, `/docs`, and `/redoc`. Set them
-  to `None` in production unless the schema is meant to be public;
-  `api-drf-specific.md`, "Schema and browsable-API exposure", owns the
-  judgment.
-- **A route with no `response_model` returns what the handler built.** The
-  response model is the field allow-list on this surface, exactly as `response=`
-  is on Django Ninja.
-- **FastAPI has no CSRF layer.** A cookie-authenticated route needs a check of
-  its own. `strict_content_type`, which is on by default, refuses to parse a
-  body with no `Content-Type`, and it is not a CSRF control.
-
-A WebSocket route takes dependencies the same way an HTTP route does. A
-WebSocket route added with `add_api_websocket_route` and authenticated inside
-its handler is a correct design, but the inventory reports it as `absent`. Read
-the handler before you conclude anything.
-
-FastAPI routes must appear in the project's route-audit test as their own
-rows. Enumerate them from the application's own route table, which
-`fastapi.routing.iter_route_contexts` walks with every `include_router` prefix
-applied. A DRF-shaped audit does not see them.
-
-**Write-time.** When you generate a FastAPI route beside Django, put the
-authentication dependency on the router in the edit that creates the router.
-Make a public route a router of its own, with a declared dependency that states
-it is public, so that no route is public by omission. Resolve the requirement
-before any dependency that keys on the principal, such as a rate limit.
-Replace the validation handler so that no error echoes input. Close the
-documentation routes. Declare `response_model` on every route.
+`fastapi-and-asgi-services.md` owns FastAPI, Starlette, Pydantic v2, and SQLAlchemy 2.0 services mounted beside Django or deployed standalone.
+This includes Starlette URL-reconstruction and method-dispatch checks (`CVE-2026-48710`, `CVE-2026-48817`), router-level `Depends()`/`Security()`, Pydantic `extra="forbid"`, parameterized SQLAlchemy queries, ASGI event-loop hygiene, and route-table enumeration.
 
 ## gRPC: nothing from the DRF request cycle applies
 
@@ -988,6 +912,8 @@ Four things about that shape are the review rather than the example.
   certificate and an `Authorization` header on an HTTP service.
   `service-identity-and-secrets.md`, "Validating an inbound machine token"
   holds the rules for both, and what to validate in the token.
+- **Streaming interceptors and mid-stream revocation.** Unary interceptors skip streaming RPCs. Enforce interceptors on `stream_unary`, `unary_stream`, and `stream_stream` handlers, and recheck revocation on long streams.
+- **Connect and gRPC-Web gateways.** Check CORS and CSRF controls at Connect or Envoy gRPC-Web gateways. Strip unsigned identity headers before messages reach the servicer (`service-identity-and-secrets.md`).
 
 **django-socio-grpc inherits the open default and adds to it.** These facts
 come from the 0.25.0 distribution on 9 Aug 2026. Its `GRPC_FRAMEWORK` settings
@@ -1082,6 +1008,14 @@ concurrency ceiling have no default. Prefer `add_secure_port` with credentials
 over `add_insecure_port`. Then authorize per method inside the handler. Scope
 the queryset from the authenticated principal. An interceptor that established
 who is calling has decided nothing about which objects they may reach.
+
+## WebRTC signaling and TURN boundaries (ASVS V17)
+
+WebRTC browser codec internals stay outside this skill, while server-side signaling APIs and TURN relay configuration sit on the backend boundary (`ASVS v5.0.0-17`).
+
+- **Authenticate signaling and room joins.** Check room and tenant ownership on every offer, answer, and ICE candidate message. Unauthenticated WebSocket rooms expose peer signaling (`async-and-channels.md`).
+- **Block private and metadata IPs at TURN relays (CWE-918).** Configure `denied-peer-ip` filters on TURN relays (`coturn` or equivalent). Unfiltered relays forward traffic to internal subnets, Redis, and cloud metadata `169.254.169.254`.
+- **Mint short-lived TURN credentials and require DTLS-SRTP.** Issue short-lived HMAC credentials per session (`RFC 8656`) instead of static passwords. Enforce DTLS-SRTP media encryption.
 
 ## Out of backend scope
 
@@ -1203,17 +1137,10 @@ backend code for these, and do not report their absence as a backend finding:
       middleware covers it.
 - [ ] Ninja routes appear as their own rows in the URLconf audit test.
 - [ ] `django-ninja-jwt`'s `SIGNING_KEY` is independent of `SECRET_KEY`.
-- [ ] Every FastAPI route beside Django has an authentication dependency on
-      its router, its mount, or itself. A public route is a reviewed
-      exception, and a dependency that only opens a database session is not
-      a requirement.
-- [ ] The FastAPI `RequestValidationError` handler is replaced, so that no
-      validation error echoes the `input` it refused.
-- [ ] FastAPI's `openapi_url`, `docs_url`, and `redoc_url` are `None` in
-      production unless the schema is deliberately public.
-- [ ] FastAPI routes appear as their own rows in the route-audit test,
-      enumerated from the application's route table with every
-      `include_router` prefix applied.
+- [ ] Relay `node` and `nodes` resolvers enforce object-level scope matching root queries, and custom scalars enforce length and format bounds.
+- [ ] FastAPI, Starlette, Pydantic v2, and SQLAlchemy 2.0 services meet every rule in `fastapi-and-asgi-services.md`.
+- [ ] Streaming gRPC methods enforce per-stream and per-message authorization; Connect and gRPC-Web gateways enforce CSRF and strip unsigned identity headers.
+- [ ] WebRTC signaling authorizes room membership server-side, TURN relays block private and metadata peer IPs, and TURN credentials use short-lived signed secrets with DTLS-SRTP enabled.
 - [ ] A gRPC servicer that reuses a DRF serializer gets no credit for the DRF
       settings. `DEFAULT_AUTHENTICATION_CLASSES`,
       `DEFAULT_PERMISSION_CLASSES`, and the throttle classes in

@@ -1127,7 +1127,7 @@ NIST finalized the first post-quantum standards in August 2024: **FIPS 203**
 (SLH-DSA). NIST also selected HQC in 2025 as a backup KEM, which is still in
 standardization. NIST's transition guidance (IR 8547) deprecates
 quantum-vulnerable public-key algorithms after 2030, and disallows them after
-2035. It expects high-risk systems to move sooner.
+2035. It expects high-risk systems to move sooner. NIST IR 8547 (Oct 2026) sets the phase-out dates for quantum-vulnerable algorithms (`RSA`, `ECDSA`, `EdDSA`, classic `DH`). They are deprecated after 2030 and disallowed after 2035, while federal high-value assets target 31 Dec 2030.
 
 What that means for a Django backend right now:
 
@@ -1136,8 +1136,7 @@ What that means for a Django backend right now:
   must still be secret past the 2035 horizon. That is the "harvest now,
   decrypt later" exposure: an adversary records ciphertext today, and decrypts
   it once the hardware exists. Records with a long retention requirement are
-  the ones that matter, and a session cookie is not. Feed the result into the
-  personal-data inventory in `data-lifecycle-and-privacy.md`.
+  the ones that matter, and a session cookie is not. Emit a CycloneDX v1.7 CBOM (`a03-software-supply-chain.md`) carrying `algorithmFamily` and `ellipticCurve` identifiers, and feed the result into the personal-data inventory in `data-lifecycle-and-privacy.md`.
 - **Hybrid TLS key exchange is a deployment decision, not application code.**
   The TLS terminator negotiates it, and on a current OpenSSL it is already the
   default rather than something to adopt. Thus the finding is a group list

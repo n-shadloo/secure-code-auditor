@@ -14,12 +14,13 @@ CWE-863, CWE-441, CWE-770, CWE-306, and CWE-1357. Relevant OWASP categories
 include A01:2025, A03:2025, A05:2025, A06:2025, and API1, API2, API4, and
 API5:2023.
 
-The spine is unchanged. This file uses the agent-specific taxonomies as
-secondary mappings only. These taxonomies are OWASP's Top 10 for Agentic
-Applications (ASI), the Top 10 for LLM Applications, and the MCP Top 10.
-"Mapping to the LLM and Agentic Top 10s" below states them section by section.
-The MCP Top 10 is a beta document at the time of writing. Cite it as such
-rather than as a settled standard.
+The spine is unchanged. This file uses **OWASP AISVS 1.0** (24 Jun 2026; 191 requirements, C1–C12, L1–L3, Appendices A–C).
+It pairs AISVS 1.0 with the OWASP LLM Top 10 2026, Agentic Top 10 2026, and MCP Top 10.
+Use version-prefixed AISVS IDs (`AISVS v1.0-CX.Y.Z`) on verified findings.
+Prioritize `C8` (memory and vector stores), `C9` (orchestration, `C9.4.3`, `C9.5.3`), and `C10` (MCP security).
+The OWASP MCP Top 10 (`MCP01:2025`–`MCP10:2025`) shows Phase 3 beta status on its roadmap, so cite it alongside MCP Auth (`2026-07-28`).
+Related 2026 guides include the GenAI Red Teaming Manual v1.0 (20 Oct 2026) and DSGAI v1.0 (`DSGAI01`–`21`, 17 Mar 2026). Also see OWASP AIVSS v0.8.
+Use MITRE ATLAS v2026.06 tokens (`AML.T0080` context poisoning, `AML.T0110` tool poisoning persistence) where applicable.
 
 This file owns the **tool-call threat model**: what changes when the caller is
 a program that drives the backend on behalf of someone. It also owns the
@@ -114,17 +115,12 @@ A reader of an agent design wants that name, and the 2025 spine has no token
 for it.
 
 Carry one of these tokens only where the project is genuinely held to that
-framing. Such a framing is an AI-specific security review, a customer
-questionnaire built on one of these lists, or an internal standard that names
-them. Follow the CWE and OWASP reporting rules in `00-methodology-and-severity.md`. The agent-specific citation is optional.
+framing. Follow the CWE and OWASP reporting rules in `00-methodology-and-severity.md`.
+Enforce **AISVS C9.5.3**: application logic or a deterministic policy engine enforces every access decision, never the model or prompt.
+Validate defenses using deterministic logs, retrieval records, canary tokens, and spend counters rather than model self-reports.
+Adaptive attacks bypassed 12 recent defenses at over 90% success rates (Nasr et al. 2025).
 
-**Cite the entry token, and pin the edition on the LLM one** — `LLM03:2026`,
-`ASI03`. Below the entry token these documents are prose. They hold prevention
-checklists and example scenarios that each edition rewrites, with no stable
-identifier to cite. The token itself is not stable either. The 2026 LLM edition
-renumbered against 2025. It moved Excessive Agency from LLM06 to LLM03, and
-Improper Output Handling from LLM05 to LLM10. An unpinned `LLM06` therefore now
-names a different entry than it did at the time of writing.
+**Cite the entry token, and pin the edition on every reference** — `LLM03:2026`, `AISVS v1.0-C9.5.3`, `ASI03`, `MCP03:2025`. The 2026 LLM Top 10 (3 Aug 2026; 75% vote, 25% over 6,639 incidents) renumbered 8 of 10 entries from 2025. It moved Excessive Agency (`LLM06` -> `LLM03`), Improper Output Handling (`LLM05` -> `LLM10`), and System Prompt Leakage (`LLM07:2025`) into `LLM08:2026`. Never write an unpinned `LLM0X` ID.
 
 The Agentic list publishes no year inside its tokens. Cite `ASI01` through
 `ASI10` bare, and date them by the edition named above.
@@ -315,8 +311,12 @@ Both the 2025-11-25 and 2026-07-28 authorization revisions require RFC 9728 prot
 Use RFC 8707 resource binding. Return 401 for an invalid or expired credential.
 Return 403 for insufficient scope. Include the required scope and resource metadata URI in the challenge as the revision specifies.
 
-Use the SDK's version handling. Revision 2026-07-28 identifies the protocol version on each request and supports capability discovery.
-Discovery grants no authority. For stdio, use the host's credential and process boundary.
+Use the SDK's version handling. Revision 2026-07-28 identifies the protocol version on each request, supports capability discovery, and mandates four concrete OAuth controls:
+
+- **DCR deprecation and CIMD SSRF controls.** Revision 2026-07-28 deprecated RFC 7591 Dynamic Client Registration (12-month lifecycle) in favor of HTTPS Client ID Metadata Documents (CIMD). Audit any authorization server fetching CIMD URLs against `draft-ietf-oauth-client-id-metadata-document-00` §6.5: reject non-HTTPS schemes, resolve and block private, loopback, or link-local IPs, and revalidate redirects.
+- **Canonical RFC 8707 `resource` binding and exact `aud`.** Clients must pass a canonical `resource` URI (no fragments, consistent trailing-slash form) in authorization and token requests. Resource servers must validate exact `aud` membership per RFC 9068 and reject forwarded tokens.
+- **Static-client proxy confused-deputy controls.** When an MCP proxy shares one static client ID across callers, check per-`client_id` consent storage. Require `__Host-` `HttpOnly`/`SameSite=Lax` consent cookies, `frame-ancestors 'none'`, and OAuth state creation *after* explicit consent approval.
+- **Fail-closed PKCE (`S256`) and RFC 9207 `iss` checks.** Fail closed if server metadata omits `code_challenge_methods_supported`. Verify returned `iss` against expected issuer state. For stdio, use the host's credential and process boundary.
 Define an explicit security model for any other transport.
 
 **Write-time.** Select the supported transport and revision explicitly. Authorize each protected action under the current principal.
@@ -584,16 +584,9 @@ trust decision to a point none of the build-time machinery reaches.
 - Pin the servers and tools a backend connects to. A discovery mechanism that
   connects to every server it finds has no gate at all.
 - Require signed provenance or an explicit allowlist entry before you use a
-  runtime-discovered server. Treat an unknown server the way the gate treats an
-  unvetted package: refuse it, rather than warn and proceed.
-- **Treat tool descriptions as untrusted input.** The name, the description,
-  and the parameter documentation of a tool are attacker-influenced text that
-  reaches a model's context. They are content, not configuration. The
-  project's own tool definitions carry the same weight. A change to a
-  description string changes what every later session is told, and it reads in
-  review as a documentation change. Review such a change as a change to a
-  control. Flag a description that instructs the model rather than describes
-  the tool.
+  runtime-discovered server. Ban unapproved `.mcp.json` shadow servers (`MCP09:2025`), and enforce per-tenant/per-user context and vector namespaces (`AISVS v1.0-C8.1`, `MCP10:2025`, `AML.T0080`). Refuse an unknown server rather than warn and proceed.
+- **Treat tool descriptions and schemas as untrusted input (`MCP03:2025`, `AML.T0110`).** Tool names, descriptions, and parameter schemas enter the model context. Scan them for model directives, exfiltration URLs, and zero-width or Bidi Unicode characters. Pin schema hashes in immutable registries and log schema hashes per call to detect silent edits (`CVE-2025-54136`, `postmark-mcp`). Flag any description that instructs the model instead of describing the tool.
+- Prohibit credentials in `.env` files exposed to agent working directories or inside prompt/schema context (`MCP01:2025`).
 - An outward connection is itself a code-execution surface. CVE-2025-6514
   (CWE-78, fixed in `mcp-remote` 0.1.16) was OS command execution. A crafted
   response from the server at the far end triggered it, and not anything the
@@ -677,9 +670,10 @@ backend finding:
       and it covers every parameter that changes the outcome. One caller wins
       the consume when two calls present one token together.
 - [ ] Runtime-discovered servers and tools require signed provenance or an
-      allowlist entry, and the review treats tool descriptions as untrusted
-      input. That treatment covers the project's own tool definitions, and a
-      change to one is reviewed as a change to a control.
+      allowlist entry (`MCP04:2025`, `MCP09:2025`). Tool descriptions and schemas are hash-pinned, scanned for zero-width Unicode and model imperatives (`MCP03:2025`), and schema hashes are logged per call.
+- [ ] Deterministic code or a policy engine enforces access decisions (`AISVS v1.0-C9.5.3`), never model prompts.
+- [ ] CIMD fetches enforce SSRF checks; static proxies bind consent cookies before state; PKCE fails closed when `code_challenge_methods_supported` is absent.
+- [ ] Vector stores enforce per-tenant namespaces (`AISVS v1.0-C8.1`, `MCP10:2025`). Tests read deterministic logs and canary checks instead of model self-reports.
 - [ ] The server records invocations and denials reconstructably in a store the
       caller cannot rewrite, with values reduced to shapes and digests. The
       source of any external content the call pulled is recorded as a value.

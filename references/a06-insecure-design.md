@@ -170,6 +170,10 @@ bound:
   parser or the validator, before the recursion runs. A `RecursionError`
   caught afterwards has already paid the cost. It also leaves the interpreter
   in a state that supports no security decision.
+- **Parser and header complexity precede view code.** Three Oct–Nov 2026 Django advisories require proxy header and body limits.
+  `CVE-2026-84429` (`6.1.2/6.0.9/5.2.18`) hit quadratic `Accept`/`Content-Type` header parsing.
+  `CVE-2026-108147` (`6.1.3/6.0.10/5.2.19`) buffered `base64` multipart uploads past `FILE_UPLOAD_MAX_MEMORY_SIZE`.
+  `CVE-2026-77050` (`6.1.2/6.0.9/5.2.18`) cached >500-char language codes in memory. Enforce edge size limits beside patched Django releases.
 
 Each surface enforces its own version of the bound, and the mechanics are not
 restated here:

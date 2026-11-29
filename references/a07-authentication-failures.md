@@ -773,6 +773,9 @@ later attempt, throttle the `(account, device-cookie)` pair separately from an
 attempt that carries no valid cookie. The owner on a known device continues to
 log in, and an unknown device gets the hard limit.
 
+**Canonicalize identifiers before deriving throttle keys (CWE-180).** `CVE-2026-97764` (`django-allauth` `0.25.0 < 65.19.4`, CVSS 3.1 `3.7`) hit login throttling. Attackers sent Unicode diacritics so separate buckets tracked one account.
+Normalize Unicode, fold case, and match DB diacritic rules *before* computing throttle keys. Backstop counters with edge IP limits and MFA.
+
 Sign the cookie with `django.core.signing` under its own salt
 (`a04-cryptographic-failures.md`, "Signing and salt discipline"). A signed
 payload is readable, so carry an opaque device identifier and a version inside
@@ -1015,15 +1018,11 @@ token alone must not pass as identity proof. Apply the CSRF, CORS, and session
 controls to the chosen browser architecture. Do not assume that a REST wrapper
 removes them.
 
-**django-oauth-toolkit.** `django-oauth-toolkit==3.4.0` passes the gate where
-the application is an OAuth authorization or resource server. `>=3.4.0` is a
-floor rather than a preference. 3.4.0 fixed an unauthenticated open redirect
-from the authorization endpoint under `prompt=none`. It fixed HS256 ID tokens
-signed with the hashed client secret instead of the plaintext one, and
-cleartext tokens and codes rendered in the admin. It fixed client secrets
-written to debug logs, predictable device-flow `user_code` values, and four
-redirect-URI matching deviations from RFC 9700. Treat an install at 3.3.0 or
-earlier as a finding.
+**django-oauth-toolkit.** `django-oauth-toolkit==3.4.1` passes the gate where
+the application is an OAuth authorization or resource server. `>=3.4.1` is a
+floor rather than a preference. `3.4.0` fixed an unauthenticated open redirect
+under `prompt=none`. It fixed HS256 ID tokens signed with hashed secrets, plaintext admin token display, debug secret logs, predictable device `user_code` values, and RFC 9700 mismatches.
+`3.4.1` enforces strict **RFC 9700 §2.1** redirect matching without unregistered queries, paths, credentials, or fragments. It checks `REFRESH_TOKEN_EXPIRE_SECONDS` on presentation, bundles local stylesheets, and adds `oauth2_provider.W011`. Treat `3.3.0` or earlier as a finding.
 
 PKCE is required by default. Keep it required. Use authorization code rather
 than an implicit or password grant. Register exact redirect URIs. Hash the
@@ -1031,12 +1030,7 @@ client secrets. Issue narrow scopes and short lifetimes. Enable OIDC only
 after a review of its signing, claim, and key lifecycle. An older installation
 must include `oauthlib>=3.2.2`, because that release fixed CVE-2022-36087.
 
-**social-auth-app-django.** `social-auth-app-django==6.0.1` passes the gate.
-Require `>=5.6.0`. Review the pipeline order, the state validation, the
-redirect allowlist, the backend selection, and the stable provider UID. Do not
-add `associate_by_email` unless the specific provider guarantees a verified
-email, and the product has an explicit collision and linking policy. The
-default pipeline omits it, and that omission is a security boundary.
+**social-auth-app-django.** `social-auth-app-django==8.1.0` (12 Nov 2026) passes the gate for Python `>= 3.11` and Django `>= 5.2` (`social-auth-core >= 7.2.0`). On upgrades from 6.x, check the 24 breaking changes in `8.0.0` (removed `DjangoStrategy.get_session_id` and `restore_session`), and verify `8.1.0` atomic email-verification code claims. Review the pipeline order, the state validation, the redirect allowlist, the backend selection, and the stable provider UID. Do not add `associate_by_email` unless the specific provider guarantees a verified email, and the product has an explicit collision and linking policy. The default pipeline omits it, and that omission is a security boundary.
 
 **mozilla-django-oidc.** Treat `5.0.2` as existing-install audit only, not as
 a new recommendation. It does not advertise Django 6 support, and

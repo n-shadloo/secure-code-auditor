@@ -383,6 +383,8 @@ input and trusted on POST. A hidden field is client input and not server
 state. The bundled scanner's `CFG001` fires on the `Meta` line in either
 container.
 
+Flag `modelformset_factory` and `inlineformset_factory` bound to editable primary keys (`CVE-2026-87975`, 6 Oct 2026, Moderate). Models with slugs, `OneToOneField` PKs, parent links, or editable UUIDs permit row modification outside the queryset. Exclude editable primary keys explicitly or enforce requester-scoped querysets.
+
 Formsets add one multiplier: the management form's counts (`TOTAL_FORMS`) are
 client input. Django bounds instantiation at `absolute_max`, which defaults to
 `max_num + 1000`, and `DATA_UPLOAD_MAX_NUMBER_FIELDS` bounds the request
