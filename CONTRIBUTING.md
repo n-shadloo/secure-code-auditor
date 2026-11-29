@@ -10,8 +10,8 @@ One person maintains this repository. Three constraints do not appear in a
 diff, and a patch that misses one costs more to review than to write again.
 
 - The `description` field in `SKILL.md` has a hard budget of 1024 characters
-  and measures 1013 today. A new trigger word therefore removes an existing
-  one, and that trade needs the whole router in view.
+  and measures 922 today. Adding trigger words requires keeping the field
+  under that cap with the whole router in view.
 - A cross-reference names an exact heading in another file. A renamed heading
   breaks the reference, and the document check in CI does not read prose.
 - A research-and-verification pipeline stands behind each factual claim. Every
@@ -39,7 +39,7 @@ lives.
   file answers a concern, and its ownership table decides which file owns a
   contested topic.
 - `references/` holds the content. Each file owns its own topics.
-- `scripts/` holds three read-only scanners and their reference.
+- `scripts/` holds five read-only scanners and their reference.
 - `AGENTS.md` and `GEMINI.md` are thin
   pointers rather than content copies. Report a content problem against
   `SKILL.md` or the reference file that owns it.

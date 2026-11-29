@@ -51,8 +51,8 @@ Before the final report, before you open a pull request, and before each claim t
 - Channel for changes from other people: a GitHub issue. An agent never opens a pull request. Pull request creation is restricted to collaborators, so this repository takes no pull request.
 - Content files:
   - `SKILL.md`: the router, the ownership table, the mode logic, the proof rules, the stop conditions, and the severity summary.
-  - The twenty-five reference files in `references/` that the router of `SKILL.md` names, on the OWASP Top 10:2025 spine.
-  - `scripts/entrypoint_inventory.py`, `scripts/settings_scan.py`, and `scripts/dangerous_patterns.py`: read-only triage scanners. `scripts/README.md` holds their contract.
+  - The thirty reference files in `references/` that the router of `SKILL.md` names, on the OWASP Top 10:2025 spine.
+  - `scripts/entrypoint_inventory.py`, `scripts/settings_scan.py`, `scripts/dangerous_patterns.py`, `scripts/baseline_and_lockfile_check.py`, and `scripts/cicd_workflow_check.py`: read-only triage scanners. `scripts/README.md` holds their contract.
 - Router: `SKILL.md`, heading "How the reference material is organized", with the groups "Start here", "The OWASP Top 10:2025 spine", "Cross-cutting surfaces", and "Package decisions". Each group is a table with the columns `Concern` and `Reference file`. A spine row starts with its category in bold, for example `**A01**`.
 - Mirrors: the two mirrors are thin pointers. No script renders a mirror.
   - `AGENTS.md`: what the skill does, the two modes, and how to use the content, with pointers to `SKILL.md` and the reference files.

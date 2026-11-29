@@ -32,10 +32,12 @@ report.
 output formats. It also holds the severity rubric with its baseline table,
 the finding schema, the ASVS 5.0 chapter mapping, and the conflict rule.
 
-Three read-only triage scripts sit under `scripts/`. They are standard
+Five read-only triage scripts sit under `scripts/`. They are standard
 library only, they make no network calls, and they never import the audited
-project. `--json` is JSON Lines in all three, and every stream ends with one
-`kind: "summary"` record. Every row names the reference file that owns it.
+project. `--json` is JSON Lines in all five, and every stream ends with one
+`kind: "summary"` record. Three of them (`dangerous_patterns.py`,
+`baseline_and_lockfile_check.py`, `cicd_workflow_check.py`) also support
+`--sarif` and `--selftest`. Every row names the reference file that owns it.
 Treat their output as leads to verify, not as confirmed findings.
 
 The primary integration is Claude. This file exists so that Gemini CLI uses

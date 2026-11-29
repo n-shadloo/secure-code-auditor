@@ -28,13 +28,13 @@ layers: a short, stack-agnostic explanation of the vulnerability and its defense
 then a deep Django/DRF section with the actual settings, code, and gotchas.
 Findings include an OWASP category. Record the specific CWE when evidence supports it, or explain the uncertainty.
 For projects that use ASVS, cite the applicable chapter or verified requirement. The methodology
-file maps all seventeen ASVS chapters onto the reference files, and says plainly
-which two are permanent non-goals for a backend skill, where the coverage is
-only partial, and where this skill covers ground ASVS scopes out entirely. ASVS
-has no chapter for agent and MCP tool surfaces, so that file carries a spine of
-its own: the OWASP LLM Top 10 2026 and Agentic Top 10, mapped section by section
-at entry-token level, with the entries a backend skill declares non-goals named
-rather than stretched to fit.
+file maps all seventeen ASVS chapters onto the reference files, says
+which chapter is a permanent non-goal (`V3`) vs server-boundary partial (`V17`),
+and covers agent, MCP, NHI, CI/CD, IaC, Next.js BFF, FastAPI, FFI, and Mobile
+contracts that ASVS 5.0 scopes out. `references/agent-and-llm-interfaces.md` pairs
+OWASP AISVS 1.0 (191 requirements), OWASP LLM Top 10 2026, Agentic Top 10 2026,
+and MCP Auth 2026-07-28 alongside OWASP MCP Top 10, naming non-goals rather than
+stretching mappings.
 
 Security topics don't sort cleanly into ten boxes, so the router is grouped —
 the OWASP spine, then cross-cutting surfaces, then package decisions — and
@@ -424,37 +424,45 @@ Nothing reaches
 that list until it has discharged the verification gate, so a keyword that
 turned out to be the framework working correctly is dropped rather than
 reported with a hedge. For fast triage there are
-three read-only helper scripts (no network access, they don't run your project);
-all three take `--json`, which is JSON Lines in each — one object per line,
-consumed a record at a time rather than parsed as one document:
+five read-only helper scripts (no network access, they don't run your project);
+all five take `--json`, which is JSON Lines in each — one object per line,
+consumed a record at a time rather than parsed as one document — and the three
+pattern, supply-chain, and IaC scanners also emit OASIS SARIF 2.1.0 with
+`--sarif`:
 
 ```
 python scripts/entrypoint_inventory.py . --settings config/settings --json
 python scripts/settings_scan.py config/settings/ --json
 python scripts/dangerous_patterns.py .
 python scripts/dangerous_patterns.py . --json --min-severity MEDIUM
+python scripts/baseline_and_lockfile_check.py . --json
+python scripts/cicd_workflow_check.py . --sarif
 ```
 
 The first answers where execution begins: every declared route at the full
 prefix its `include()` chain resolves to, routers and viewset actions, Ninja,
-GraphQL, gRPC, Channels, Celery, management commands, signals, admin, and
-middleware in declared order — each HTTP-reachable row marked as declaring its
-authorization, inheriting it from somewhere the row cannot show you, or having
-none. The second reads a whole settings package rather than one file, follows
-the star-imports, and names the module each effective value came from, so a
-setting that is safe in `base.py` and overridden in `production.py` is visible
-as exactly that.
+FastAPI, GraphQL, gRPC, Channels, Celery, Django tasks, management commands,
+signals, admin, and middleware in declared order — each HTTP-reachable row
+marked as declaring its authorization, inheriting it from somewhere the row
+cannot show you, or having none. The second reads a whole settings package
+rather than one file, follows the star-imports, and names the module each
+effective value came from, so a setting that is safe in `base.py` and
+overridden in `production.py` is visible as exactly that. The last two check
+dependency CVE baselines, lockfiles, GitHub Actions, Dockerfiles, Kubernetes
+manifests, and Terraform configuration.
 
-All three parse with the `ast` module rather than grepping lines, so a hit is a
-structural match: parameterized SQL and anything inside a docstring are not
-reported, every row names the reference file that owns it, a
-`dangerous_patterns.py` hit additionally carries a stable rule identifier, and
+The three Python scanners parse with the `ast` module rather than grepping
+lines, and the lockfile and IaC scanners inspect structured manifests and
+configuration files, so a hit is a structural match: parameterized SQL and
+anything inside a Python docstring are not reported, every row names the
+reference file that owns it, scanner hits carry stable rule identifiers, and
 a file that fails to parse is reported as unparsed rather than skipped in
 silence. Every `--json` stream ends with one `kind: "summary"` record, so an
 empty stream never occurs and a clean tree is distinguishable from a run that
-stopped. `python scripts/dangerous_patterns.py --selftest` checks the scanner
-against its own fixtures before you trust a quiet result, and returns 1 when a
-check fails.
+stopped. Running `--selftest` on `dangerous_patterns.py`,
+`baseline_and_lockfile_check.py`, or `cicd_workflow_check.py` checks each
+scanner against its own fixtures before you trust a quiet result, and returns
+1 when a check fails.
 
 Write new code — it applies secure defaults as it goes (parameterized queries,
 scoped querysets, explicit serializer fields, correct cookie flags, secrets from
@@ -503,6 +511,7 @@ secure-code-auditor/
 ├── references/
 │   ├── 00-methodology-and-severity.md  # methodology and findings format
 │   ├── 01-audit-workflow.md            # how a codebase is swept
+│   ├── triage-and-scanner-orchestration.md # 2025 CWE/KEV, CVSS v4.0, SARIF 2.1.0 CLI orchestration
 │   ├── a01-broken-access-control.md
 │   ├── a02-security-misconfiguration.md
 │   ├── a03-software-supply-chain.md
@@ -518,18 +527,26 @@ secure-code-auditor/
 │   ├── api-drf-specific.md
 │   ├── async-and-channels.md
 │   ├── authorization-architecture.md
+│   ├── cicd-and-iac-hardening.md       # GHA CI/CD Top 10, K8s Top 10 2025, Terraform IAM
 │   ├── data-layer-and-database.md
 │   ├── data-lifecycle-and-privacy.md
 │   ├── deployment-and-runtime.md
+│   ├── fastapi-and-asgi-services.md    # FastAPI, Starlette CVEs, Pydantic v2, SQLAlchemy 2.0
 │   ├── file-uploads.md
 │   ├── graphql-and-alternative-api-surfaces.md
+│   ├── native-ffi-and-mobile-contracts.md # Rust/PyO3 FFI & OWASP Mobile Top 10 2024
+│   ├── nextjs-rsc-and-bff.md           # Next.js middleware & React2Shell BFF boundaries
 │   ├── privileged-access-and-impersonation.md
 │   ├── security-hardening-libraries.md
 │   └── service-identity-and-secrets.md
 ├── scripts/
-│   ├── dangerous_patterns.py           # read-only AST project scanner
+│   ├── baseline_and_lockfile_check.py  # offline Nov 2026 CVE & lockfile audit
+│   ├── cicd_workflow_check.py          # offline GHA/Docker/K8s/Terraform IaC scanner
+│   ├── dangerous_patterns.py           # AST + Unicode/AI-injection scanner (--json / --sarif)
 │   ├── entrypoint_inventory.py         # read-only AST entry-point inventory
 │   ├── settings_scan.py                # read-only AST Django settings scanner
+│   └── README.md
+├── evals/                              # seeded vulnerable-vs-patched + prompt-injection fixtures
 │   └── README.md
 ├── README.md
 ├── LICENSE

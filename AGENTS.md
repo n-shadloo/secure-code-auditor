@@ -68,13 +68,15 @@ mapping, and the conflict rule.
    - `python scripts/entrypoint_inventory.py path/to/project --settings path/to/settings --json`
    - `python scripts/settings_scan.py path/to/settings/ --json`
    - `python scripts/dangerous_patterns.py path/to/project`
+   - `python scripts/dangerous_patterns.py path/to/project --sarif`
+   - `python scripts/baseline_and_lockfile_check.py path/to/project --json`
+   - `python scripts/cicd_workflow_check.py path/to/project --json`
    - `python scripts/dangerous_patterns.py --selftest`
 
-   `--json` is JSON Lines in all three, and every stream ends with one
-   `kind: "summary"` record. All three parse with the `ast` module, so a hit
-   is a structural match. Every row names the reference file that owns it,
-   and a file that fails to parse is reported rather than skipped. Treat
-   script output as leads to verify, not as confirmed findings.
+   `--json` is JSON Lines in all five, and every stream ends with one
+   `kind: "summary"` record. The three pattern/baseline/IaC scripts also emit
+   OASIS SARIF 2.1.0 with `--sarif` and provide `--selftest`. All Python AST
+   scans report unparsed files rather than skipping them. Treat script output as leads to verify, not as confirmed findings.
 
 ## Tool-specific entry points
 
