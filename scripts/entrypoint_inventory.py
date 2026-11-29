@@ -61,7 +61,7 @@ FAMILIES = {
     "ninja": ("Django Ninja APIs, routers, and operations",
               "graphql-and-alternative-api-surfaces.md"),
     "fastapi": ("FastAPI applications, routers, routes, and mounts",
-                "graphql-and-alternative-api-surfaces.md"),
+                "fastapi-and-asgi-services.md"),
     "graphql": ("GraphQL schemas, types, and resolvers",
                 "graphql-and-alternative-api-surfaces.md"),
     "grpc": ("gRPC servicers", "graphql-and-alternative-api-surfaces.md"),

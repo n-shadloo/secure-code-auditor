@@ -1,28 +1,36 @@
 # scripts
 
-These are three read-only triage helpers for the secure-code-auditor skill.
+These are five read-only triage helpers for the secure-code-auditor skill.
 They read files and print what they find. Confirm everything they surface by a
 read of the code.
 
 - `entrypoint_inventory.py` answers **where does execution begin**, which is
   the question the audit workflow's first phase runs on.
 - `settings_scan.py` answers **what does the settings surface declare**.
-- `dangerous_patterns.py` answers **which call sites are worth reading first**.
+- `dangerous_patterns.py` answers **which Python call sites, AST sinks, or
+  comment injections are worth reading first** (supports `--json` and `--sarif`).
+- `baseline_and_lockfile_check.py` checks lockfiles, manifests, and index
+  configuration against November 2026 CVE floors (`--json`, `--sarif`, `--selftest`).
+- `cicd_workflow_check.py` checks GitHub Actions workflows, Dockerfiles,
+  Kubernetes manifests, and Terraform IaC (`--json`, `--sarif`, `--selftest`).
 
 ## Invariants
 
-These hold for all three scripts and are not negotiable:
+These hold for all five scripts and are not negotiable:
 
 - **Read-only.** None of them writes, moves, or deletes anything.
 - **Standard library only, Python 3.9+.** No third-party dependency, no
   vendored code.
 - **No network.** Nothing here opens a connection.
-- **None of them imports or executes the audited project.** All three parse
-  with the `ast` module; none runs a line of the code it reads.
+- **None of them imports or executes the audited project.** The three Python
+  scanners parse with the `ast` module, and the supply-chain and IaC scanners
+  parse manifests and configs structurally; none runs a line of the code it
+  reads.
 - **Exit code is always 0, with one exception.** Output is the product, never
-  the exit code; these are aids, not gates. The exception is
-  `dangerous_patterns.py --selftest`, which returns 1 when a check fails,
-  because there the scanner itself is what is under test.
+  the exit code; these are aids, not gates. The exception is `--selftest` (on
+  `dangerous_patterns.py`, `baseline_and_lockfile_check.py`, and
+  `cicd_workflow_check.py`), which returns 1 when a check fails, because there
+  the scanner itself is what is under test.
 - **Output is indicators to verify, not confirmed vulnerabilities.** Each row
   names the reference file that owns the follow-up.
 - **A file that cannot be parsed is reported, never skipped in silence.** A
@@ -35,7 +43,7 @@ These hold for all three scripts and are not negotiable:
   file or a directory writes one `kind: "error"` record and the summary, and
   still exits 0.
 - **`--json` is the mode intended for agent use.** It is JSON Lines in all
-  three: one object per record, one record per line. A large tree therefore
+  five: one object per record, one record per line. A large tree therefore
   streams, and a partial read is still parseable. The default output is for a
   human at a terminal.
 
@@ -44,7 +52,7 @@ manual verification rather than a guess. Such a value is `env("DEBUG")`,
 `os.environ[...]`, or a call that builds a dict. A hit is therefore a hit and
 not an inference.
 
-All three parse rather than match text. They can therefore separate a string
+The three Python scanners parse AST rather than match text. They can therefore separate a string
 literal from an expression, and a call that carries a parameter sequence from
 one that does not. They can also separate a local rebinding from a module
 constant, and a real call from the same characters inside a docstring.
@@ -85,7 +93,7 @@ the reference file that answers that.
 | `drf` | router constructions, `register()` calls with prefix, viewset and basename, and viewset/generic-view/`APIView` classes with their declared `permission_classes`, `authentication_classes`, `throttle_classes`, `queryset` and `serializer_class`, and which of `get_queryset`, `get_object`, `get_serializer_class`, `perform_create` and `check_object_permissions` are overridden | `api-drf-specific.md` |
 | `action` | `@action` methods with `detail`, `methods`, and any `permission_classes` on the decorator | `api-drf-specific.md` |
 | `ninja` | `NinjaAPI(...)` and `Router(...)` constructions with the presence or absence of `auth=`, and operation decorators with their own `auth=` | `graphql-and-alternative-api-surfaces.md` |
-| `fastapi` | `FastAPI(...)` and `APIRouter(...)` constructions in any scope, with their `dependencies=` and literal `prefix=`; route decorators (the HTTP methods, `api_route`, and `websocket`) with the decorator's `dependencies=` and every `Depends(...)` or `Security(...)` on a parameter, including inside `Annotated[...]`; `add_api_route`, `add_api_websocket_route`, and `include_router` calls with their prefix and dependencies. A route's label carries its own router's literal prefix; an `include_router` prefix is reported on the mount's own row. FastAPI cannot tell an authentication dependency from a database session, so the names are printed, and `declared` means a dependency is named here, never that it authenticates | `graphql-and-alternative-api-surfaces.md` |
+| `fastapi` | `FastAPI(...)` and `APIRouter(...)` constructions in any scope, with their `dependencies=` and literal `prefix=`; route decorators (the HTTP methods, `api_route`, and `websocket`) with the decorator's `dependencies=` and every `Depends(...)` or `Security(...)` on a parameter, including inside `Annotated[...]`; `add_api_route`, `add_api_websocket_route`, and `include_router` calls with their prefix and dependencies. A route's label carries its own router's literal prefix; an `include_router` prefix is reported on the mount's own row. FastAPI cannot tell an authentication dependency from a database session, so the names are printed, and `declared` means a dependency is named here, never that it authenticates | `fastapi-and-asgi-services.md` |
 | `graphql` | schema constructions, `Query`/`Mutation` type definitions, and resolver methods | `graphql-and-alternative-api-surfaces.md` |
 | `grpc` | classes deriving from a generated `Servicer` base, with their method names | `graphql-and-alternative-api-surfaces.md` |
 | `channels` | `ProtocolTypeRouter` and `URLRouter` entries and consumer classes | `async-and-channels.md` |
@@ -609,3 +617,15 @@ server-side output:
   same taint machinery as the ORM identifier rules. A URL from a settings value
   or a module constant is not reported. Who last wrote the value is the SSRF
   question, and this rule only fires when the answer is the request.
+
+**Additional 2026 rules (`dangerous_patterns.py` `--sarif` emits OASIS SARIF 2.1.0 with CWE `taxa[]`):**
+
+- `GIS001` (`a05-injection.md`) — GeoDjango `SpatialReference`, `OGRGeometry`, or `GEOSGeometry` given dynamic input or `/vsi`/`http://`/`https://`/`file://`/`crs` strings instead of integer EPSG SRIDs.
+- `ORM001` (`fastapi-and-asgi-services.md`) — SQLAlchemy `text()` given interpolated SQL instead of a literal query with `:param` bindings.
+- `ASGI001` (`fastapi-and-asgi-services.md`) — Starlette/FastAPI `request.url.path` check (`CVE-2026-48710`) or `HTTPEndpoint` verb dispatch (`CVE-2026-48817`).
+- `AGT001` (`agent-operator-security.md`) — zero-width/Bidi Unicode or AI verdict-tampering directive inside `#` comments.
+
+## baseline_and_lockfile_check.py & cicd_workflow_check.py
+
+- `baseline_and_lockfile_check.py` flags outdated packages (`PKG001`–`PKG006`) against the 28 Nov 2026 baseline. It also checks index safety (`LCK001`), hash pins and cooldowns (`LCK002`), and Dependabot `uv.lock` gaps (`LCK003`).
+- `cicd_workflow_check.py` checks GitHub Actions tags (`CICD001`), `pull_request_target` checkouts (`CICD002`), `run:` injections (`CICD003`), permissions (`CICD004`), and comment injections (`CICD005`). It also checks Dockerfiles (`DCK001`–`DCK002`), nested K8s manifests (`K8S001`–`K8S003`), and Terraform IAM/IMDSv1 (`IAC001`–`IAC004`). Both support `--json`, `--sarif`, and `--selftest`.
