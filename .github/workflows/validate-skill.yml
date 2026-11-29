@@ -58,14 +58,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run the dangerous_patterns self-test
-        run: python scripts/dangerous_patterns.py --selftest
+      - name: Run scanner self-tests and eval fixtures
+        run: |
+          python scripts/dangerous_patterns.py --selftest
+          python scripts/baseline_and_lockfile_check.py --selftest
+          python scripts/cicd_workflow_check.py --selftest
+          python evals/run_evals.py
       - name: Every JSON stream ends with a summary record
         run: |
           python - <<'PY'
           import json, subprocess, sys
 
-          scripts = ("dangerous_patterns.py", "settings_scan.py", "entrypoint_inventory.py")
+          scripts = (
+              "dangerous_patterns.py",
+              "settings_scan.py",
+              "entrypoint_inventory.py",
+              "baseline_and_lockfile_check.py",
+              "cicd_workflow_check.py",
+          )
           errors = []
           for name in scripts:
               run = subprocess.run(
